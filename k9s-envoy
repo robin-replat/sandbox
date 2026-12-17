@@ -31,6 +31,15 @@ set -uo pipefail
 CMD=${1:-}; CTX=${2:-}; NS=${3:-}; KIND=${4:-}; NAME=${5:-}
 
 TMP=$(mktemp -d) || exit 1
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    # Git Bash sous Windows : chemins lisibles par kubectl.exe et jq.exe, pas de
+    # conversion automatique des arguments ("/" deviendrait C:/Program Files/Git/),
+    # et pas de fins de ligne CRLF dans les sorties de jq.
+    TMP=$(cygpath -m "$TMP")
+    export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+    jq() { command jq -b "$@"; } ;;
+esac
 API=""        # prefixe des clusters Envoy de la route choisie
 HOSTS=""      # noms d'hote de la route choisie
 SEL=""        # selecteur des pods proxy de la route choisie
@@ -79,7 +88,7 @@ find_container() { # lit un objet pod ou workload
         // .[0] ) | .name // empty'
 }
 
-open_admin() {
+try_admin() {
   # L'admin n'ecoute en general que sur localhost dans le pod, et les images
   # Envoy distroless n'ont ni shell ni curl : le port-forward contourne les deux.
   local port line lport i
@@ -106,6 +115,10 @@ open_admin() {
     fi
     kill "$PF_PID" 2>/dev/null; wait "$PF_PID" 2>/dev/null; PF_PID=""
   done
+  return 1
+}
+open_admin() {
+  try_admin && return 0
   cat "$TMP/pf" >&2
   die "interface admin Envoy injoignable (ports essayes : ${ENVOY_ADMIN_PORT:-19000 9901 15000}). Definis ENVOY_ADMIN_PORT, et verifie le droit RBAC pods/portforward."
 }
@@ -502,6 +515,11 @@ cmd_probe() {
 
 restore_levels() {
   local l v failed=""
+  # Si Ctrl-C a emporte le port-forward (cas possible sous Windows), on le rouvre.
+  if ! adm GET /server_info >/dev/null 2>&1; then
+    if [ -n "$PF_PID" ]; then kill "$PF_PID" 2>/dev/null; PF_PID=""; fi
+    try_admin || true
+  fi
   while read -r l v; do
     [ -n "$l" ] || continue
     adm POST "/logging?$l=$v" >/dev/null 2>&1 || failed="$failed $l=$v"

@@ -1,84 +1,87 @@
 # Plugins k9s pour Envoy Gateway.
-# A deposer dans le dossier "plugins" de la configuration k9s (chemin : "k9s info").
+# Version Windows, avec Git Bash. Emplacements :
+#   %LOCALAPPDATA%\k9s\k9s-envoy
+#   %LOCALAPPDATA%\k9s\plugins\envoy.yaml
 #
-# Le script k9s-envoy se range dans ~/.config/k9s/ (tous systemes, macOS compris).
-# Ni PATH ni chmod. Pour un autre emplacement, remplace ce chemin partout ici.
+# Le chemin complet de Git Bash evite de tomber sur le bash de WSL. Si Git est
+# installe ailleurs ("where git"), remplace ce chemin partout dans ce fichier.
+# printenv est voulu : k9s interprete lui-meme les variables de la forme $NOM.
 plugins:
   envoy-errors:
     shortCut: Shift-E
     description: "Envoy: erreurs"
     scopes: [httproutes, grpcroutes, pods, deployments, daemonsets]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, errors, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, errors, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
 
   envoy-live:
     shortCut: Shift-L
     description: "Envoy: erreurs live"
     scopes: [httproutes, grpcroutes, pods, deployments, daemonsets]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, live, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, live, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
 
   envoy-net:
     shortCut: Shift-B
     description: "Envoy: reseau/TLS"
     scopes: [httproutes, grpcroutes, pods]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, net, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, net, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
 
   envoy-api:
     shortCut: Shift-U
     description: "Envoy: focus API"
     scopes: [httproutes, grpcroutes, pods]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, api, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, api, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
 
   envoy-certs:
     shortCut: Shift-V
     description: "Envoy: certificats"
     scopes: [pods]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, certs, $CONTEXT, $NAMESPACE, pods, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, certs, $CONTEXT, $NAMESPACE, pods, $NAME]
 
   # Ajoute un conteneur ephemere au pod : desactive si k9s est en lecture seule.
   envoy-probe:
     shortCut: Shift-Q
     description: "Envoy: sonde backend"
     scopes: [pods]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
     confirm: true
     dangerous: true
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, probe, $CONTEXT, $NAMESPACE, pods, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, probe, $CONTEXT, $NAMESPACE, pods, $NAME]
 
   # Passe 3 loggers en debug pendant 60 s, puis restaure leur niveau.
   envoy-debuglog:
     shortCut: Shift-W
     description: "Envoy: debug 60s"
     scopes: [pods]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
     confirm: true
     dangerous: true
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, debuglog, $CONTEXT, $NAMESPACE, pods, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, debuglog, $CONTEXT, $NAMESPACE, pods, $NAME]
 
   tls-secret:
     shortCut: Shift-V
     description: "TLS: verifier"
     scopes: [secrets]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, secret, $CONTEXT, $NAMESPACE, secrets, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, secret, $CONTEXT, $NAMESPACE, secrets, $NAME]
 
   # Toutes les ressources Envoy Gateway refusees, en conflit ou sans effet.
   envoy-status:
     shortCut: Shift-V
     description: "Envoy: statuts KO"
     scopes: [gateways, httproutes, grpcroutes, securitypolicies, backendtlspolicies, backendtrafficpolicies, clienttrafficpolicies]
-    command: bash
+    command: 'C:/Program Files/Git/bin/bash.exe'
     background: false
-    args: [-c, 'exec bash ~/.config/k9s/k9s-envoy "$@"', k9s-envoy, status, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
+    args: [-c, 'exec bash "$(printenv LOCALAPPDATA)/k9s/k9s-envoy" "$@"', k9s-envoy, status, $CONTEXT, $NAMESPACE, $RESOURCE_NAME, $NAME]
