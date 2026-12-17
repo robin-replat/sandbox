@@ -1,0 +1,699 @@
+#!/usr/bin/env bash
+# k9s-envoy : diagnostic d'une API Gateway Envoy depuis k9s (ou en ligne de commande).
+#
+#   k9s-envoy errors   CONTEXTE NAMESPACE TYPE NOM   erreurs recentes, regroupees par cause
+#   k9s-envoy live     CONTEXTE NAMESPACE TYPE NOM   erreurs en direct, une ligne expliquee chacune
+#   k9s-envoy net      CONTEXTE NAMESPACE pods NOM   compteurs TLS / timeout / connexion + backends KO
+#   k9s-envoy api      CONTEXTE NAMESPACE pods NOM   config effective d'une API (cluster, TLS, routes)
+#   k9s-envoy certs    CONTEXTE NAMESPACE pods NOM   certificats charges par Envoy
+#   k9s-envoy probe    CONTEXTE NAMESPACE pods NOM   test DNS > TCP > TLS > HTTP depuis le pod
+#   k9s-envoy debuglog CONTEXTE NAMESPACE pods NOM   logs debug temporaires, niveau restaure ensuite
+#   k9s-envoy secret   CONTEXTE NAMESPACE secrets NOM   verifie le certificat d'un secret TLS
+#   k9s-envoy status   CONTEXTE NAMESPACE TYPE NOM   ressources Envoy Gateway refusees ou en conflit
+#
+# errors, live, net et api acceptent aussi TYPE = httproutes ou grpcroutes : le
+# script retrouve le proxy Envoy de la Gateway et se limite a cette API.
+#
+# Reglages (variables d'environnement, toutes facultatives) :
+#   ENVOY_CONTAINER      conteneur Envoy          (defaut : detection automatique)
+#   ENVOY_ADMIN_PORT     port admin               (defaut : essaie 19000, 9901, 15000)
+#   ENVOY_GATEWAY_NAMESPACE  namespace des proxies (defaut : envoy-gateway-system)
+#   ENVOY_SINCE          fenetre de "errors"      (defaut : 15m)
+#   ENVOY_DIFF_SECONDS   duree de mesure de "net" (defaut : 10)
+#   ENVOY_DEBUG_SECONDS  duree de "debuglog"      (defaut : 60)
+#   ENVOY_DEBUG_LOGGERS  loggers de "debuglog"    (defaut : "connection upstream pool")
+#   ENVOY_DEBUG_IMAGE    image de "probe"         (defaut : nicolaka/netshoot:v0.15)
+#   ENVOY_DEBUG_PROFILE  profil kubectl debug     (defaut : baseline)
+#
+# Dependances : kubectl, jq, curl, openssl, less.
+set -uo pipefail
+
+CMD=${1:-}; CTX=${2:-}; NS=${3:-}; KIND=${4:-}; NAME=${5:-}
+
+TMP=$(mktemp -d) || exit 1
+API=""        # prefixe des clusters Envoy de la route choisie
+HOSTS=""      # noms d'hote de la route choisie
+SEL=""        # selecteur des pods proxy de la route choisie
+PF_PID=""
+RESTORE=""
+ADMIN=""
+
+cleanup() {
+  trap - EXIT; trap '' INT TERM HUP
+  if [ -n "$RESTORE" ]; then restore_levels; fi
+  if [ -n "$PF_PID" ]; then kill "$PF_PID" 2>/dev/null; wait "$PF_PID" 2>/dev/null; fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+k() { kubectl --context "$CTX" -n "$NS" "$@"; }
+die() { printf '\nErreur : %s\n' "$*" >&2; pause; exit 1; }
+# k9s reprend l'ecran des que la commande se termine : on attend une touche.
+pause() { if [ -t 0 ] && [ -t 1 ]; then printf '\n[Entree pour revenir a k9s] '; read -r _ || true; fi; }
+page() { if [ -t 1 ]; then less -RS; else cat; fi; }
+table() { awk -F'\t' '{n[NR]=NF; for(i=1;i<=NF;i++){c[NR,i]=$i; if(length($i)>w[i])w[i]=length($i)}}
+  END{for(r=1;r<=NR;r++){l=""; for(i=1;i<=n[r];i++) l=l sprintf(i<n[r]?"%-" w[i] "s  ":"%s",c[r,i]); print l}}'; }
+title() { printf '\n== %s ==\n' "$*"; }
+ask() { # ask "question" "defaut" -> REPLY
+  REPLY=""
+  if [ -t 0 ]; then printf '%s [%s] : ' "$1" "${2:-vide}" >&2; read -r REPLY || true; fi
+  if [ -z "$REPLY" ]; then REPLY=${2:-}; fi
+}
+
+for bin in kubectl jq curl openssl awk; do
+  command -v "$bin" >/dev/null 2>&1 || die "commande absente : $bin"
+done
+
+# --- Acces au pod ---------------------------------------------------------
+
+find_container() { # lit un objet pod ou workload
+  if [ -n "${ENVOY_CONTAINER:-}" ]; then printf '%s' "$ENVOY_CONTAINER"; return; fi
+  k get "$KIND" "$NAME" -o json | jq -r '
+    (.spec.template.spec // .spec)
+    | ((.containers // []) + [(.initContainers // [])[] | select(.restartPolicy == "Always")])
+    | ( (map(select(.name == "envoy"))[0])
+        // (map(select(.name | test("envoy|proxy"; "i")))[0])
+        // (map(select(.image | test("envoy"; "i")))[0])
+        // .[0] ) | .name // empty'
+}
+
+open_admin() {
+  # L'admin n'ecoute en general que sur localhost dans le pod, et les images
+  # Envoy distroless n'ont ni shell ni curl : le port-forward contourne les deux.
+  local port line lport i
+  for port in ${ENVOY_ADMIN_PORT:-19000 9901 15000}; do
+    : >"$TMP/pf"
+    # Groupe de processus a part (set -m) : sinon Ctrl-C tuerait aussi le
+    # port-forward, et debuglog ne pourrait plus restaurer les niveaux de log.
+    set -m
+    kubectl --context "$CTX" -n "$NS" port-forward --address 127.0.0.1 "pod/$NAME" ":$port" >"$TMP/pf" 2>&1 </dev/null &
+    PF_PID=$!
+    set +m
+    lport=""; i=0
+    while [ $i -lt 50 ]; do
+      line=$(grep -m1 -o '127.0.0.1:[0-9]*' "$TMP/pf" 2>/dev/null || true)
+      if [ -n "$line" ]; then lport=${line##*:}; break; fi
+      kill -0 "$PF_PID" 2>/dev/null || break
+      sleep 0.1; i=$((i + 1))
+    done
+    if [ -n "$lport" ]; then
+      ADMIN="http://127.0.0.1:$lport"
+      if adm GET /server_info >"$TMP/info" 2>/dev/null && jq -e '.version' "$TMP/info" >/dev/null 2>&1; then
+        return 0
+      fi
+    fi
+    kill "$PF_PID" 2>/dev/null; wait "$PF_PID" 2>/dev/null; PF_PID=""
+  done
+  cat "$TMP/pf" >&2
+  die "interface admin Envoy injoignable (ports essayes : ${ENVOY_ADMIN_PORT:-19000 9901 15000}). Definis ENVOY_ADMIN_PORT, et verifie le droit RBAC pods/portforward."
+}
+
+adm() { curl -sS --fail --noproxy '*' --max-time 30 -X "$1" "$ADMIN$2"; }
+
+# --- Lecture des access logs ----------------------------------------------
+
+# Les noms de champs varient d'une configuration a l'autre (response_code,
+# gateway.response_code, responseCode...) : on les normalise avant de chercher.
+JQ_LOG='
+def norm: gsub("(?<a>[a-z0-9])(?<b>[A-Z])"; "\(.a)_\(.b)") | ascii_downcase | gsub("[^a-z0-9]+"; "_");
+def targets: {
+  code:    ["response_code","http_response_status_code","status_code","status"],
+  flags:   ["response_flags"],
+  details: ["response_code_details"],
+  why:     ["upstream_transport_failure_reason"],
+  down:    ["downstream_transport_failure_reason"],
+  api:     ["upstream_cluster","upstream_service","route_name","service","host","authority"],
+  host:    ["upstream_host"],
+  method:  ["method"],
+  path:    ["path"],
+  ms:      ["duration"],
+  up_ms:   ["upstream_duration","upstream_service_time"],
+  tries:   ["upstream_attempt_count","upstream_request_attempt_count"],
+  who:     ["gateway_consumer","consumer"],
+  time:    ["start_time","time","timestamp"] };
+def unwrap: (try fromjson catch null) | select(type == "object")
+  | if (.log | type) == "string" then ((.log | try fromjson catch null) // .) else . end;
+# Apprentissage sur un echantillon : pour chaque information, la liste ordonnee
+# des chemins JSON ou la trouver (nom exact d abord, puis suffixe).
+def learn:
+  (reduce (.[] | unwrap | paths(type != "object" and type != "array")) as $p ({}; .[$p | tojson] = $p)
+   | [ .[] | select(all(.[]; type == "string")) | {p: ., n: (map(norm) | join("_"))} ]) as $all
+  | targets | map_values([ .[] as $n | $all[] | select(.n == $n) | .p ]
+                       + [ .[] as $n | $all[] | select(.n | endswith("_" + $n)) | .p ]);
+def from_json: unwrap as $o
+  | $map | map_values(first(.[] as $p | (try ($o | getpath($p)) catch null) | select(. != null and . != "" and . != "-")) // null);
+def from_text:  # format texte par defaut d Envoy et ses variantes
+  (capture("^\\[(?<time>[^\\]]+)\\] \"(?<method>\\S+) (?<path>\\S+) [^\"]*\" (?<code>\\d+) (?<flags>\\S+)(?: (?<details>[a-z][a-z0-9_]+\\S*))?")? // empty)
+  | .flags |= (if . == "-" then null else . end);
+def parse: if startswith("{") then from_json else from_text end
+  | select(.code != null or .down != null)
+  | .code |= (if . == null then 0 else ((tostring | tonumber?) // -1) end) | select(.code >= 0)
+  | .why = (.why // .down);
+
+# Verdict : OU cela bloque, et POURQUOI. Les flags priment, puis les details.
+def verdict:
+  ((.flags // "") | tostring | split(",") | map(gsub("\\s"; ""))) as $fl
+  | (((.details // "") | tostring) + " " + ((.why // "") | tostring)) as $d
+  | def has_flag($a): any($fl[]; . as $x | $a | index($x) != null);
+    def det($re): $d | test($re; "i");
+  if   (.down // "") != "" then
+       ["CLIENT > GATEWAY TLS", "handshake echoue entre le client et la gateway"]
+  elif has_flag(["DC","DownstreamConnectionTermination"]) or det("downstream_remote_disconnect") then
+       ["CLIENT", "le client a coupe avant la reponse (son timeout est peut-etre plus court)"]
+  elif has_flag(["DPE","DownstreamProtocolError"]) or det("^http[123]\\.") then
+       ["CLIENT", "requete HTTP invalide envoyee par le client"]
+  elif has_flag(["IH","InvalidEnvoyRequestHeaders"]) then ["CLIENT", "en-tete x-envoy-* invalide"]
+  elif has_flag(["NR","NoRouteFound"]) or det("route_not_found|route_configuration_not_found") then
+       ["GATEWAY routage", "aucune route pour ce host / path / methode"]
+  elif has_flag(["NC","NoClusterFound"]) or det("cluster_not_found") then
+       ["GATEWAY routage", "la route pointe vers un cluster inexistant"]
+  elif has_flag(["UAEX","UnauthorizedExternalService"]) or det("ext_authz") then
+       ["GATEWAY auth", "refus ou echec du service ext_authz"]
+  elif det("jwt_authn") then ["GATEWAY auth", "JWT refuse"]
+  elif det("rbac_access_denied") then ["GATEWAY auth", "refus par une regle RBAC Envoy"]
+  elif det("ext_proc") then ["GATEWAY ext_proc", "erreur ou timeout du service ext_proc"]
+  elif has_flag(["RL","RLSE","RateLimited","RateLimitServiceError"]) then ["GATEWAY quota", "rate limit"]
+  elif has_flag(["OM","OverloadManagerTerminated"]) or det("^overload") then
+       ["GATEWAY surcharge", "Envoy protege sa memoire (overload manager)"]
+  elif has_flag(["UO","UpstreamOverflow"]) then
+       ["GATEWAY > BACKEND", "circuit breaker ouvert (trop de connexions ou de requetes)"]
+  elif has_flag(["DF","DnsResolutionFailed"]) then ["GATEWAY > BACKEND DNS", "nom du backend non resolu"]
+  elif det("CERTIFICATE_VERIFY_FAILED") then
+       ["GATEWAY > BACKEND TLS", "certificat du backend refuse (CA, SAN ou expiration)"]
+  elif det("TLS_error|TLS error|OPENSSL|SSL_routines") then
+       ["GATEWAY > BACKEND TLS", "echec du handshake (version, SNI, mTLS, ou port non TLS)"]
+  elif has_flag(["UH","NoHealthyUpstream"]) or det("no_healthy_upstream") then
+       ["BACKEND absent", "aucun endpoint sain (pods, readiness, health check, outlier)"]
+  elif det("connection_timeout|connect_timeout|connection timeout") then
+       ["GATEWAY > BACKEND TCP", "timeout de connexion (NetworkPolicy, firewall, IP morte, handshake bloque)"]
+  elif det("delayed_connect_error:.?111|connection.refused") then
+       ["GATEWAY > BACKEND TCP", "connexion refusee (mauvais port ou process arrete)"]
+  elif has_flag(["UT","UpstreamRequestTimeout"]) or det("upstream_response_timeout|upstream_per_try_timeout|request_overall_timeout") then
+       ["BACKEND lent", "connecte, mais reponse plus longue que le timeout de la route"]
+  elif has_flag(["SI","StreamIdleTimeout","DT","DurationTimeout","UMSDR","UpstreamMaxStreamDurationReached"]) or det("stream_idle_timeout|duration_timeout|max_stream_duration") then
+       ["GATEWAY timeout", "flux inactif ou duree maximale depassee"]
+  elif has_flag(["UF","UpstreamConnectionFailure"]) then
+       ["GATEWAY > BACKEND TCP", "connexion impossible (cause non journalisee)"]
+  elif has_flag(["UC","UpstreamConnectionTermination"]) then
+       ["BACKEND coupe", "connexion fermee par le backend (keep-alive plus court, crash)"]
+  elif has_flag(["UR","UpstreamRemoteReset"]) then ["BACKEND coupe", "flux reinitialise par le backend"]
+  elif has_flag(["UPE","UpstreamProtocolError"]) then ["BACKEND", "reponse HTTP invalide du backend"]
+  elif has_flag(["LR","LocalReset"]) then ["GATEWAY", "reset local vers le backend"]
+  elif has_flag(["FI","DI","FaultInjected","DelayInjected"]) then ["GATEWAY", "fault injection active"]
+  elif has_flag(["URX","UpstreamRetryLimitExceeded"]) then ["GATEWAY > BACKEND", "tous les essais ont echoue"]
+  elif det("^via_upstream") then ["BACKEND applicatif", "le backend a lui-meme renvoye ce code"]
+  elif det("^direct_response") then ["GATEWAY", "reponse fixe definie dans la route"]
+  elif $d == " " then ["INDETERMINE", "ni flag ni response_code_details dans le log"]
+  else ["A LIRE", $d] end;
+def is_error: .code == 0 or .code >= 400 or ((.flags // "") != "") or ((.down // "") != "");
+def s: if . == null or . == "" then "-" else tostring end;
+def cut($n): s | if length > $n then .[:$n - 1] + "~" else . end;
+'
+
+learn_map() { # fichier de logs -> $TMP/map
+  { head -n 300 "$1"; tail -n 300 "$1"; grep -E '[^0-9.](0|[45][0-9][0-9])[^0-9.]' "$1" | head -n 1000; } >"$TMP/sample"
+  jq -R -n -c --argjson map '{}' "$JQ_LOG"' [inputs] | learn' "$TMP/sample" >"$TMP/map" || die "analyse des logs impossible"
+}
+
+stream_logs() { # stream_logs options...
+  local c sel
+  if [ -n "$SEL" ]; then k logs -l "$SEL" -c "${ENVOY_CONTAINER:-envoy}" --max-log-requests=50 "$@"; return; fi
+  c=$(find_container); [ -n "$c" ] || die "conteneur Envoy introuvable dans $KIND/$NAME"
+  case "$KIND" in
+    pods|pod|po) k logs "$NAME" -c "$c" "$@" ;;
+    *)
+      sel=$(k get "$KIND" "$NAME" -o json | jq -r '.spec.selector.matchLabels // {} | to_entries | map("\(.key)=\(.value)") | join(",")')
+      [ -n "$sel" ] || die "selecteur introuvable pour $KIND/$NAME"
+      k logs -l "$sel" -c "$c" --max-log-requests=50 "$@" ;;
+  esac
+}
+
+# Choisit comment reconnaitre, dans les logs, les lignes de l'API demandee.
+# Ecrit les motifs (un par ligne) dans $TMP/filter ; vide = pas de filtre.
+make_filter() { # make_filter fichier_de_logs texte_saisi
+  : >"$TMP/filter"
+  if [ -n "$2" ]; then printf '%s\n' "$2" >"$TMP/filter"
+  elif [ -n "$API" ]; then
+    if [ -z "$HOSTS" ] || grep -qF -- "$API" "$1"; then printf '%s\n' "$API" >"$TMP/filter"
+    else
+      echo "Note : ni upstream_cluster ni route_name de cette API dans les logs, filtre par nom d'hote a la place." >&2
+      printf '%s\n' "$HOSTS" >"$TMP/filter"
+    fi
+  fi
+}
+
+cmd_errors() {
+  local since; ask "Fenetre a analyser" "${ENVOY_SINCE:-15m}"; since=$REPLY
+  local filter=""
+  if [ -z "$API" ]; then ask "Filtre API / path / texte (facultatif)" ""; filter=$REPLY; fi
+  echo "Lecture des logs..." >&2
+  stream_logs --since="$since" --tail=-1 >"$TMP/raw" || die "lecture des logs impossible"
+  make_filter "$TMP/raw" "$filter"
+  if [ -s "$TMP/filter" ]; then filter=$(paste -s -d ' ' "$TMP/filter"); grep -F -f "$TMP/filter" "$TMP/raw" >"$TMP/log"; else mv "$TMP/raw" "$TMP/log"; fi
+  learn_map "$TMP/log"
+  jq -R -c --argjson map "$(cat "$TMP/map")" "$JQ_LOG"' parse | if is_error then . + {v: verdict} else {ok: 1} end' "$TMP/log" >"$TMP/parsed" \
+    || die "analyse des logs impossible"
+  {
+    printf '%s/%s, fenetre %s%s\n' "$KIND" "$NAME" "$since" "${filter:+, filtre \"$filter\"}"
+    jq -s -r '"\(length) requetes lues, \(map(select(.v)) | length) en erreur"' "$TMP/parsed"
+    if [ ! -s "$TMP/parsed" ]; then
+      echo "Aucun access log reconnu. Verifie ENVOY_CONTAINER, la fenetre, et que les access logs sortent sur stdout."
+    fi
+    title "Ou ca bloque"
+    jq -s -r --argjson map null "$JQ_LOG"' map(select(.v)) | group_by(.v) | sort_by(-length)
+      | ["NB","OU","POURQUOI","CODES"], (.[] | [length, .[0].v[0], .[0].v[1], (map(.code) | unique | join(","))]) | @tsv' "$TMP/parsed" | table
+    title "Par API"
+    jq -s -r --argjson map null "$JQ_LOG"' map(select(.v)) | group_by([.api, .code, .flags, .v]) | sort_by(-length) | .[:40]
+      | ["NB","API","CODE","FLAGS","OU","MS MAX","ESSAIS MAX"],
+        (.[] | [length, (.[0].api | cut(45)), .[0].code, (.[0].flags | s), .[0].v[0],
+                (map(.ms | tonumber?) | max | s), (map(.tries | tonumber?) | max | s)]) | @tsv' "$TMP/parsed" | table
+    title "Backends concernes"
+    jq -s -r --argjson map null "$JQ_LOG"' map(select(.v and .host)) | group_by([.host, .api]) | sort_by(-length) | .[:20]
+      | ["NB","UPSTREAM_HOST","API","CODES"], (.[] | [length, .[0].host, (.[0].api | cut(45)), (map(.code) | unique | join(","))]) | @tsv' "$TMP/parsed" | table
+    title "Detail brut (un exemple par cause)"
+    jq -s -r --argjson map null "$JQ_LOG"' map(select(.v)) | group_by([.v, .details, .why]) | sort_by(-length) | .[:20][]
+      | "\(length)x  \(.[0].method | s) \(.[0].path | cut(70))\n     details : \(.[0].details | s)\n     transport : \(.[0].why | s)"' "$TMP/parsed"
+  } | page
+}
+
+cmd_live() {
+  local filter=""
+  if [ -z "$API" ]; then ask "Filtre API / path / texte (facultatif)" ""; filter=$REPLY; fi
+  echo "Erreurs en direct, Ctrl-C pour arreter."
+  trap ':' INT  # Ctrl-C arrete kubectl et jq, puis on rend la main proprement
+  stream_logs --tail=3000 >"$TMP/recent" || die "lecture des logs impossible"
+  learn_map "$TMP/recent"
+  if [ "$(jq '.code | length' "$TMP/map")" = 0 ] && ! grep -qE '^\[[^]]+\] "' "$TMP/recent"; then
+    die "aucun access log reconnu dans les 3000 dernieres lignes (voir ENVOY_CONTAINER)"
+  fi
+  make_filter "$TMP/recent" "$filter"
+  stream_logs -f --tail=0 | jq -R -r --unbuffered --argjson map "$(cat "$TMP/map")" --rawfile q "$TMP/filter" "$JQ_LOG"'
+    ($q | split("\n") | map(select(. != ""))) as $qs | . as $line
+    | select(($qs | length) == 0 or any($qs[]; . as $x | $line | contains($x))) | parse | select(is_error) | . + {v: verdict}
+    | "\(.time | s)  \(.code) \(.flags | s)  \(.method | s) \(.path | cut(60))\n    \(.v[0]) : \(.v[1])\n    api=\(.api | s) host=\(.host | s) duree=\(.ms | s)ms backend=\(.up_ms | s)ms essais=\(.tries | s) consumer=\(.who | s)\n    details=\(.details | s) transport=\(.why | s)"'
+  pause
+}
+
+# --- Interface admin ------------------------------------------------------
+
+JQ_META='
+def metrics: {
+  "upstream_cx_connect_timeout":   "TCP  timeout de connexion au backend",
+  "upstream_cx_connect_fail":      "TCP  echec de connexion au backend",
+  "upstream_cx_none_healthy":      "TCP  aucun backend sain",
+  "upstream_rq_timeout":           "HTTP reponse trop lente (timeout de route)",
+  "upstream_rq_per_try_timeout":   "HTTP reponse trop lente (timeout par essai)",
+  "upstream_rq_pending_overflow":  "CB   circuit breaker : file pleine",
+  "upstream_cx_overflow":          "CB   circuit breaker : connexions",
+  "upstream_rq_retry_overflow":    "CB   circuit breaker : retries",
+  "upstream_rq_retry_limit_exceeded": "HTTP retries epuises",
+  "upstream_cx_protocol_error":    "HTTP erreur de protocole du backend",
+  "upstream_cx_destroy_remote_with_active_rq": "TCP  backend a coupe pendant une requete",
+  "ssl.connection_error":          "TLS  echec de handshake",
+  "ssl.fail_verify_error":         "TLS  certificat refuse par la CA",
+  "ssl.fail_verify_san":           "TLS  SAN du certificat inattendu",
+  "ssl.fail_verify_cert_hash":     "TLS  empreinte du certificat inattendue",
+  "ssl.fail_verify_no_cert":       "TLS  certificat client absent (mTLS)",
+  "no_filter_chain_match":         "TLS  aucun SNI correspondant sur le listener",
+  "downstream_cx_transport_socket_connect_timeout": "TLS  handshake client trop lent",
+  "update_failure":                "xDS  mise a jour echouee",
+  "update_rejected":               "xDS  configuration rejetee par Envoy"
+};
+def split_name:
+  .name as $n
+  | first(metrics | keys_unsorted[] as $m | select($n | endswith("." + $m))
+      | {scope: $n[: ($n | length) - ($m | length) - 1], m: $m, label: metrics[$m]});
+'
+STAT_RE='(upstream_cx_(connect_timeout|connect_fail|none_healthy|overflow|protocol_error|destroy_remote_with_active_rq)|upstream_rq_(timeout|per_try_timeout|pending_overflow|retry_overflow|retry_limit_exceeded)|ssl\.(connection_error|fail_verify_error|fail_verify_san|fail_verify_cert_hash|fail_verify_no_cert)|no_filter_chain_match|downstream_cx_transport_socket_connect_timeout|update_failure|update_rejected)$'
+
+snapshot() {
+  curl -sS --fail --noproxy '*' --max-time 60 -G "$ADMIN/stats" \
+    --data-urlencode "format=json" --data-urlencode "filter=$STAT_RE" \
+    | jq -c '[.stats[]? | select(.name and (.value | type) == "number") | {name, value}]'
+}
+
+JQ_HOST='
+def addr: .address.socket_address as $a | if $a then "\($a.address):\($a.port_value)" else (.address.pipe.path // "interne") end;
+def stat($n): ([.stats[]? | select(.name == $n) | .value // 0 | tonumber][0]) // 0;
+def health: (.health_status // {}) as $h
+  | [ (if $h.failed_active_health_check then "health check actif KO" else empty end),
+      (if $h.failed_outlier_check then "ejecte (outlier)" else empty end),
+      (if $h.active_hc_timeout then "health check en timeout" else empty end),
+      (if $h.pending_active_hc then "health check en attente" else empty end),
+      (if ($h.eds_health_status // "HEALTHY") | IN("HEALTHY","UNKNOWN") | not then "EDS " + $h.eds_health_status else empty end) ]
+  | if length == 0 then "sain" else join(", ") end;
+'
+
+cmd_net() {
+  local secs=${ENVOY_DIFF_SECONDS:-10}
+  local api=$API
+  if [ -z "$api" ]; then ask "Nom d'API / cluster (facultatif)" ""; api=$REPLY; fi
+  open_admin
+  snapshot >"$TMP/a" || die "lecture de /stats impossible"
+  echo "Mesure sur $secs s..." >&2; sleep "$secs"
+  snapshot >"$TMP/b" || die "lecture de /stats impossible"
+  adm GET '/clusters?format=json' >"$TMP/cl" || die "lecture de /clusters impossible"
+  {
+    jq -r '"Envoy \(.version) | etat \(.state) | demarre depuis \(.uptime_current_epoch)"' "$TMP/info"
+    title "Compteurs en anomalie (+$secs s = ce qui se passe maintenant)"
+    if [ "$(jq length "$TMP/b")" = 0 ]; then
+      echo "Aucun de ces compteurs n'est expose : stats probablement filtrees dans le bootstrap (stats_config)."
+    else
+      jq -n -r --arg api "$api" --slurpfile a "$TMP/a" --slurpfile b "$TMP/b" "$JQ_META"'
+        ($a[0] | map({(.name): .value}) | add // {}) as $old
+        | [ $b[0][] | select(.value > 0) | select($api == "" or (.name | contains($api)))
+            | . as $s | split_name | . + {total: $s.value, d: ($s.value - ($old[$s.name] // 0))} ]
+        | if length == 0 then "Rien a signaler."
+          else (["+MAINTENANT","TOTAL","COTE","CAUSE","OU"]),
+            (sort_by(-.d, -.total) | .[:60][]
+             | ["+\(.d)", .total, (if .scope | startswith("cluster.") then "upstream" elif .scope | startswith("listener.") then "downstream" else "autre" end), .label, (.scope | sub("^cluster\\."; ""))]) | @tsv end' | table
+    fi
+    title "Backends non sains ou en echec de connexion"
+    jq -r --arg api "$api" "$JQ_HOST"'
+      [ .cluster_statuses[]? | select($api == "" or (.name | contains($api))) | .name as $c | .host_statuses[]?
+        | {c: $c, a: addr, h: health, cf: stat("cx_connect_fail"), to: stat("rq_timeout"), er: stat("rq_error"), ok: stat("rq_success")}
+        | select(.h != "sain" or .cf > 0 or .to > 0) ]
+      | if length == 0 then "Tous les backends connus sont sains."
+        else ["CLUSTER","ENDPOINT","ETAT","CX KO","TIMEOUT","5XX","OK"], (sort_by(.h == "sain", -.cf) | .[:60][] | [.c, .a, .h, .cf, .to, .er, .ok]) | @tsv end' "$TMP/cl" | table
+    title "Clusters sans aucun endpoint"
+    jq -r --arg api "$api" '[.cluster_statuses[]? | select($api == "" or (.name | contains($api))) | select((.host_statuses // []) | length == 0) | .name]
+      | if length == 0 then "Aucun." else .[] end' "$TMP/cl"
+  } | page
+}
+
+cmd_api() {
+  local api=$API
+  if [ -z "$api" ]; then ask "Nom (ou morceau du nom) de l'API / cluster" ""; api=$REPLY; fi
+  [ -n "$api" ] || die "un nom est necessaire"
+  open_admin
+  adm GET /config_dump >"$TMP/cfg" || die "lecture de /config_dump impossible"
+  adm GET '/clusters?format=json' >"$TMP/cl" || die "lecture de /clusters impossible"
+  # Seuls des champs choisis sont affiches : un config_dump complet peut
+  # contenir des en-tetes ou des valeurs sensibles.
+  {
+    if [ -s "$TMP/k8s" ]; then cat "$TMP/k8s"; printf '\n######## Cote Envoy : pod %s/%s\n' "$NS" "$NAME"; fi
+    title "Clusters contenant \"$api\""
+    jq -r --arg api "$api" '
+      def ca: (.. | objects | .trusted_ca? // empty | (.filename // "inline")) // empty;
+      def tls: .transport_socket.typed_config as $t
+        | if .transport_socket_matches then "plusieurs contextes TLS selon le endpoint (transport_socket_matches)"
+          elif ($t["@type"] // "" | test("UpstreamTls")) then
+            ($t.common_tls_context // {}) as $c
+            | [ "oui", "SNI=" + ($t.sni // "NON DEFINI"),
+                (if ($c.tls_certificates // $c.tls_certificate_sds_secret_configs) then "mTLS=oui" else "mTLS=non" end),
+                (if ($c.validation_context // $c.validation_context_sds_secret_config // $c.combined_validation_context)
+                 then "verification du certificat=oui" + ([$c | ca] | if length > 0 then " (CA " + .[0] + ")" else "" end)
+                 else "ATTENTION certificat du backend NON verifie" end) ] | join(", ")
+          elif $t == null then "non (HTTP en clair vers le backend)"
+          else ($t["@type"] // "inconnu") end;
+      [ .configs[]? | (.static_clusters[]?, .dynamic_active_clusters[]?, .dynamic_warming_clusters[]?) | .cluster
+        | select(.name | contains($api)) ]
+      | if length == 0 then "Aucun cluster. Si l API existe, sa configuration n est pas arrivee jusqu a ce pod."
+        else .[:20][] | [
+          "\(.name)",
+          "  decouverte      : \(.type // .cluster_type.name // "STATIC")",
+          "  connect_timeout : \(.connect_timeout // "5s (defaut Envoy)")",
+          "  TLS             : \(tls)",
+          "  health check    : \(if (.health_checks // []) | length > 0 then (.health_checks | map("toutes les \(.interval // "?"), timeout \(.timeout // "?")") | join(" ; ")) else "aucun" end)",
+          "  outlier         : \(if .outlier_detection then (.outlier_detection | tojson) else "aucun" end)",
+          "  circuit breaker : \(if .circuit_breakers.thresholds then (.circuit_breakers.thresholds | tojson) else "defaut Envoy" end)"
+        ] | join("\n") end' "$TMP/cfg"
+    title "Endpoints"
+    jq -r --arg api "$api" "$JQ_HOST"'
+      [ .cluster_statuses[]? | select(.name | contains($api)) | .name as $c | .host_statuses[]?
+        | [$c, addr, health, stat("cx_connect_fail"), stat("rq_timeout"), stat("rq_error"), stat("rq_success")] ]
+      | if length == 0 then "Aucun endpoint : verifie le Service, ses labels et la readiness des pods."
+        else ["CLUSTER","ENDPOINT","ETAT","CX KO","TIMEOUT","5XX","OK"], .[:60][] | @tsv end' "$TMP/cl" | table
+    title "Routes vers ces clusters"
+    jq -r --arg api "$api" '
+      def target: .route.cluster // ([.route.weighted_clusters.clusters[]?.name] | if length > 0 then join(" + ") else null end);
+      def m: .match | (.prefix // .path // .path_separated_prefix // .safe_regex.regex // (if .path_template then "template" else "?" end));
+      [ .. | objects | select(.virtual_hosts? | type == "array") | .virtual_hosts[] | (.domains | join(",")) as $d | .routes[]?
+        | target as $t | select($t != null and ($t | contains($api)))
+        | [$d, m, $t, (.route.timeout // "15s (defaut)"), (.route.retry_policy.per_try_timeout // "-"),
+           (if .route.retry_policy then "\(.route.retry_policy.num_retries // 1)x \(.route.retry_policy.retry_on // "")" else "-" end)] ]
+      | unique
+      | if length == 0 then "Aucune route trouvee (routage par en-tete, ou API non publiee)."
+        else ["DOMAINES","MATCH","CLUSTER","TIMEOUT","PAR ESSAI","RETRY"], .[:60][] | @tsv end' "$TMP/cfg" | table
+    title "Mises a jour xDS rejetees"
+    jq -r '[.. | objects | select(.error_state?) | "\(.name // .error_state.failed_configuration.name // "?") : \(.error_state.details // "")"]
+      | if length == 0 then "Aucune." else unique[] end' "$TMP/cfg"
+  } | page
+}
+
+cmd_certs() {
+  open_admin
+  adm GET /certs >"$TMP/certs" || die "lecture de /certs impossible"
+  {
+    title "Certificats charges par Envoy, du plus proche de l'expiration au plus lointain"
+    jq -r '
+      def san: [.subject_alt_names[]? | .dns // .uri // .ip_address] | if length == 0 then "-" else join(" ") end;
+      [ .certificates[]? | ((.cert_chain[]? | . + {t: "certificat"}), (.ca_cert[]? | . + {t: "CA"}))
+        | {j: ((.days_until_expiration // 0) | tonumber), t, e: (.expiration_time // "-"), s: san, n: (.serial_number // "-"), p: (.path // "-")} ]
+      | unique | sort_by(.j)
+      | if length == 0 then "Aucun certificat charge."
+        else ["ALERTE","JOURS","TYPE","EXPIRE","SAN","SERIE","SOURCE"],
+          (.[] | [(if .j <= 0 then "EXPIRE" elif .j < 30 then "BIENTOT" else "ok" end), .j, .t, .e, .s[:70], .n[:16], .p]) | @tsv end' "$TMP/certs" | table
+  } | page
+}
+
+# --- Sonde active ---------------------------------------------------------
+
+PROBE='
+h=$1; p=$2; sni=$3; path=$4
+echo; echo "1. DNS"
+case "$h" in *[!0-9.]*) getent hosts "$h" || { echo "   ECHEC : nom non resolu"; exit 1; } ;; *) echo "   adresse IP, rien a resoudre" ;; esac
+echo; echo "2. TCP $h:$p"
+if nc -z -w 5 "$h" "$p" 2>/tmp/nc; then echo "   OK : port ouvert"
+else cat /tmp/nc; echo "   ECHEC. Refus immediat : mauvais port ou process arrete. Attente de 5 s : NetworkPolicy ou firewall."; exit 1; fi
+echo; echo "3. TLS (SNI $sni)"
+if timeout 10 openssl s_client -connect "$h:$p" -servername "$sni" -showcerts </dev/null >/tmp/tls 2>&1 && grep -q "BEGIN CERTIFICATE" /tmp/tls; then
+  scheme=https
+  grep -E "Protocol *:|^New, |Verification|Verify return code" /tmp/tls | sort -u | sed "s/^ */   /"
+  openssl x509 -noout -subject -issuer -enddate -ext subjectAltName </tmp/tls 2>/dev/null | sed "s/^ */   /"
+  grep -q "Verify return code: 0 " /tmp/tls || echo "   Attention : verification faite avec les CA de cette image, pas avec celles d Envoy. Une CA interne echoue ici meme si Envoy l accepte."
+  grep -q "Acceptable client certificate CA names" /tmp/tls && echo "   Le backend demande un certificat client (mTLS) : la suite peut echouer ici sans etre en panne."
+else
+  scheme=http; echo "   Pas de TLS abouti :"; grep -iE "error|alert|errno" /tmp/tls | head -3 | sed "s/^ */   /"
+fi
+echo; echo "4. HTTP $scheme"
+case "$sni" in *:*) r="" ;; *) r="--connect-to $sni:$p:$h:$p" ;; esac
+curl -sk --noproxy "*" --max-time 20 $r -o /dev/null -w "   code=%{http_code} tcp=%{time_connect}s tls=%{time_appconnect}s premier_octet=%{time_starttransfer}s total=%{time_total}s\n" "$scheme://$sni:$p$path" || echo "   ECHEC curl, code $?"
+'
+
+cmd_probe() {
+  local target host port sni path c
+  echo "Test depuis le reseau du pod $NAME. Ajoute un conteneur ephemere, qui reste liste dans le pod jusqu'a son remplacement."
+  ask "Backend a tester (hote:port)" ""; target=$REPLY
+  case "$target" in *:*) ;; *) die "format attendu : hote:port" ;; esac
+  host=${target%:*}; port=${target##*:}
+  case "$port" in ''|*[!0-9]*) die "port invalide : $port" ;; esac
+  ask "SNI / nom d'hote attendu" "$host"; sni=$REPLY
+  ask "Chemin HTTP" "/"; path=$REPLY
+  c=$(find_container)
+  k debug -it "$NAME" --image="${ENVOY_DEBUG_IMAGE:-nicolaka/netshoot:v0.15}" --target="$c" \
+    --profile="${ENVOY_DEBUG_PROFILE:-baseline}" -- sh -c "$PROBE" sh "$host" "$port" "$sni" "$path"
+  pause
+}
+
+# --- Logs debug temporaires -----------------------------------------------
+
+restore_levels() {
+  local l v failed=""
+  while read -r l v; do
+    [ -n "$l" ] || continue
+    adm POST "/logging?$l=$v" >/dev/null 2>&1 || failed="$failed $l=$v"
+  done <<EOF
+$RESTORE
+EOF
+  RESTORE=""
+  if [ -n "$failed" ]; then
+    printf '\nATTENTION : niveaux NON restaures sur %s :%s\n' "$NAME" "$failed" >&2
+  else
+    printf '\nNiveaux de log restaures.\n' >&2
+  fi
+}
+
+cmd_debuglog() {
+  local secs=${ENVOY_DEBUG_SECONDS:-60} loggers=${ENVOY_DEBUG_LOGGERS:-connection upstream pool} l v c logs_pid
+  open_admin
+  adm POST /logging >"$TMP/levels" || die "lecture des niveaux de log impossible"
+  for l in $loggers; do
+    v=$(awk -v n="$l:" '$1 == n {print $2}' "$TMP/levels")
+    if [ -z "$v" ]; then echo "Logger inconnu, ignore : $l" >&2; continue; fi
+    RESTORE="$RESTORE$l $v
+"
+    adm POST "/logging?$l=debug" >/dev/null || die "changement de niveau refuse pour $l"
+  done
+  [ -n "$RESTORE" ] || die "aucun logger a modifier"
+  c=$(find_container)
+  echo "Debug actif $secs s sur $NAME ($loggers). Reproduis l'erreur maintenant. Ctrl-C pour arreter avant."
+  k logs "$NAME" -c "$c" -f --since=1s >"$TMP/dbg" 2>&1 &
+  logs_pid=$!
+  trap 'secs=0' INT
+  while [ "$secs" -gt 0 ]; do sleep 1; secs=$((secs - 1)); done
+  trap 'exit 130' INT
+  kill "$logs_pid" 2>/dev/null; wait "$logs_pid" 2>/dev/null
+  restore_levels
+  {
+    title "Lignes TLS / timeout / connexion"
+    grep -iE 'TLS.error|CERTIFICATE|handshake|timeout|connect error|delayed connect|refused|reset|remote close|no healthy|connection failure' "$TMP/dbg" | tail -n 300 \
+      || echo "Rien de suspect pendant la mesure."
+    title "Toutes les lignes (500 dernieres)"
+    tail -n 500 "$TMP/dbg"
+  } | page
+}
+
+# --- Secret TLS -----------------------------------------------------------
+
+cmd_secret() {
+  k get secret "$NAME" -o json >"$TMP/s" || die "lecture du secret impossible"
+  (umask 077
+   jq -r '.data["tls.crt"] // .data["ca.crt"] // empty' "$TMP/s" | openssl base64 -d -A >"$TMP/crt" 2>/dev/null
+   jq -r '.data["tls.key"] // empty' "$TMP/s" | openssl base64 -d -A >"$TMP/key" 2>/dev/null)
+  [ -s "$TMP/crt" ] || die "ni tls.crt ni ca.crt dans ce secret"
+  {
+    title "Certificats du secret $NS/$NAME, dans l'ordre du fichier"
+    awk -v d="$TMP" '/BEGIN CERTIFICATE/ {n++} n {print > (d "/c" sprintf("%02d", n) ".pem")}' "$TMP/crt"
+    for f in "$TMP"/c[0-9]*.pem; do
+      openssl x509 -in "$f" -noout -subject -issuer -startdate -enddate -ext subjectAltName 2>/dev/null || openssl x509 -in "$f" -noout -subject -issuer -startdate -enddate
+      if ! openssl x509 -in "$f" -noout -checkend 0 >/dev/null; then echo "  >> EXPIRE"
+      elif ! openssl x509 -in "$f" -noout -checkend 2592000 >/dev/null; then echo "  >> expire dans moins de 30 jours"; fi
+      echo
+    done
+    if [ -s "$TMP/key" ]; then
+      a=$(openssl x509 -in "$TMP/c01.pem" -noout -pubkey 2>/dev/null); b=$(openssl pkey -in "$TMP/key" -pubout 2>/dev/null)
+      if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "Cle privee : correspond au premier certificat."; else echo "Cle privee : NE CORRESPOND PAS au premier certificat."; fi
+    fi
+  } | page
+}
+
+# --- Envoy Gateway : routes, politiques, statuts --------------------------
+
+JQ_EG='
+# Accepted / ResolvedRefs / Programmed doivent valoir True ; Conflicted,
+# Overridden, etc. signalent au contraire un probleme quand ils valent True.
+def bad($gen): .[]? 
+  | if (.type | IN("Accepted","ResolvedRefs","Programmed")) and .status != "True" then .
+    elif (.type | IN("Conflicted","Overridden","PartiallyInvalid","OverlappingTLSConfig")) and .status == "True" then .
+    elif (.observedGeneration // $gen) < $gen then {type: "PERIME", status: "-", reason: "statut calcule sur une ancienne version", message: ""}
+    else empty end
+  | "\(.type)=\(.status) (\(.reason // "-")) \(.message // "")" | gsub("\\s+"; " ");
+def problems: (.metadata.generation // 0) as $gen
+  | [ (.status.parents[]? | (.parentRef.name // "?") as $p | (.conditions | bad($gen)) | "[\($p)] " + .),
+      (.status.ancestors[]? | (.ancestorRef.name // "?") as $p | (.conditions | bad($gen)) | "[\($p)] " + .),
+      (.status.conditions | bad($gen)),
+      (.status.listeners[]? | .name as $l | (.conditions | bad($gen)) | "[listener \($l)] " + .),
+      (if (.kind | test("Route$")) and ((.status.parents // []) | length) == 0 then "aucune Gateway n a pris cette route en compte" else empty end),
+      (if (.kind | test("Policy$")) and ((.status.ancestors // []) | length) == 0 then "politique sans effet : cible introuvable ou non traitee" else empty end) ]
+  | unique;
+def verdict_txt: problems | if length == 0 then "ok" else join(" | ") end;
+'
+EG_ROUTES="httproutes.gateway.networking.k8s.io grpcroutes.gateway.networking.k8s.io tlsroutes.gateway.networking.k8s.io tcproutes.gateway.networking.k8s.io"
+EG_POLICIES="securitypolicies.gateway.envoyproxy.io backendtrafficpolicies.gateway.envoyproxy.io clienttrafficpolicies.gateway.envoyproxy.io envoyextensionpolicies.gateway.envoyproxy.io envoypatchpolicies.gateway.envoyproxy.io backendtlspolicies.gateway.networking.k8s.io"
+
+fetch_all() { # fetch_all types... : une ressource JSON par ligne ; types illisibles notes a part
+  local r
+  : >"$TMP/unread"
+  for r in "$@"; do
+    if kubectl --context "$CTX" get "$r" -A -o json >"$TMP/one" 2>/dev/null; then jq -c '.items[]' "$TMP/one"
+    elif k get "$r" -o json >"$TMP/one" 2>/dev/null; then jq -c '.items[]' "$TMP/one"; echo "${r%%.*} (namespace $NS seulement)" >>"$TMP/unread"
+    else echo "${r%%.*}" >>"$TMP/unread"; fi
+  done
+}
+show_unread() { if [ -s "$TMP/unread" ]; then printf '\nNon lu en entier (CRD absente ou droits insuffisants) : %s\n' "$(paste -s -d ',' "$TMP/unread")"; fi; }
+
+cmd_status() {
+  echo "Lecture des ressources Envoy Gateway..." >&2
+  # shellcheck disable=SC2086
+  fetch_all gateways.gateway.networking.k8s.io $EG_ROUTES $EG_POLICIES >"$TMP/all"
+  {
+    title "Ressources refusees, en conflit ou sans effet"
+    jq -s -r "$JQ_EG"' length as $n | [ .[] | {k: .kind, n: "\(.metadata.namespace)/\(.metadata.name)", p: problems} | select(.p | length > 0) ]
+      | if length == 0 then "Aucun probleme sur \($n) ressources lues."
+        else "\(length) en anomalie sur \($n) ressources lues.\n", (sort_by(.k, .n)[] | "\(.k)  \(.n)", (.p[] | "    " + .)) end' "$TMP/all"
+    show_unread
+  } | page
+}
+
+# A partir d'une HTTPRoute ou GRPCRoute : trouve la Gateway, puis ses pods proxy.
+resolve_route() {
+  local rns=$NS gw gwns class sel ns found=""
+  k get "$KIND" "$NAME" -o json >"$TMP/route" || die "lecture de $KIND/$NAME impossible"
+  API=$(jq -r '"\(.kind | ascii_downcase)/\(.metadata.namespace)/\(.metadata.name)/"' "$TMP/route")
+  HOSTS=$(jq -r '.spec.hostnames[]? | ltrimstr("*")' "$TMP/route")
+  jq -r '[.spec.parentRefs[]? | select((.kind // "Gateway") == "Gateway") | "\(.name) \(.namespace // "-")"] | unique[]' "$TMP/route" >"$TMP/gws"
+  [ -s "$TMP/gws" ] || die "cette route n'est rattachee a aucune Gateway (parentRefs)"
+  if [ "$(wc -l <"$TMP/gws")" -gt 1 ]; then echo "Route rattachee a plusieurs Gateways, j'utilise la premiere : $(paste -s -d ',' "$TMP/gws")" >&2; fi
+  read -r gw gwns <"$TMP/gws"; [ "$gwns" != "-" ] || gwns=$rns
+  class=$(kubectl --context "$CTX" -n "$gwns" get gateways.gateway.networking.k8s.io "$gw" -o json 2>/dev/null | jq -r '.spec.gatewayClassName // empty')
+  GW=$gw; GWNS=$gwns
+  # Gateway dediee, puis mode mergeGateways (pods etiquetes par GatewayClass).
+  for sel in "gateway.envoyproxy.io/owning-gateway-name=$gw,gateway.envoyproxy.io/owning-gateway-namespace=$gwns" ${class:+"gateway.envoyproxy.io/owning-gatewayclass=$class"}; do
+    for ns in -A "${ENVOY_GATEWAY_NAMESPACE:-envoy-gateway-system}" "$gwns"; do
+      if [ "$ns" = -A ]; then kubectl --context "$CTX" get pods -A -l "$sel" -o json >"$TMP/pods" 2>/dev/null || continue
+      else kubectl --context "$CTX" -n "$ns" get pods -l "$sel" -o json >"$TMP/pods" 2>/dev/null || continue; fi
+      found=$(jq -r '[.items[] | select(.status.phase == "Running")][0] | select(.) | "\(.metadata.namespace) \(.metadata.name)"' "$TMP/pods")
+      if [ -n "$found" ]; then SEL=$sel; break 2; fi
+    done
+  done
+  [ -n "$found" ] || die "aucun pod proxy en marche pour la Gateway $gwns/$gw (voir ENVOY_GATEWAY_NAMESPACE)"
+  ROUTE_NS=$rns; ROUTE_NAME=$NAME
+  NS=${found%% *}; NAME=${found#* }; KIND=pods
+  echo "Gateway $gwns/$gw, proxy $NS/$NAME" >&2
+}
+
+# Ce que disent Kubernetes et Envoy Gateway de la route, avant de regarder Envoy.
+route_report() {
+  local kind name ns port ep
+  # shellcheck disable=SC2086
+  fetch_all $EG_POLICIES >"$TMP/pol"
+  {
+    printf '######## Cote Kubernetes : %s/%s via la Gateway %s/%s\n' "$ROUTE_NS" "$ROUTE_NAME" "$GWNS" "$GW"
+    title "Statut de la route"
+    jq -r "$JQ_EG"' "hotes : \((.spec.hostnames // ["(tous ceux du listener)"]) | join(", "))", verdict_txt' "$TMP/route"
+    title "Backends declares"
+    jq -r '.metadata.namespace as $ns | [.spec.rules[]?.backendRefs[]? | "\(.kind // "Service") \(.namespace // $ns) \(.name) \(.port // "-")"] | unique[]' "$TMP/route" >"$TMP/refs"
+    while read -r kind ns name port; do
+      if [ "$kind" = Service ]; then
+        if kubectl --context "$CTX" -n "$ns" get endpointslices.discovery.k8s.io -l "kubernetes.io/service-name=$name" -o json >"$TMP/eps" 2>/dev/null; then
+          ep=$(jq -r '[.items[].endpoints[]?] | "\(map(select(.conditions.ready != false)) | length) pret(s) sur \(length)"' "$TMP/eps")
+        else ep="endpoints illisibles"; fi
+      else ep="voir la ressource $kind"; fi
+      printf '%s %s/%s port %s : %s\n' "$kind" "$ns" "$name" "$port" "$ep"
+    done <"$TMP/refs"
+    title "Politiques qui s'appliquent"
+    jq -s -r --slurpfile r "$TMP/route" --arg gw "$GW" --arg gwns "$GWNS" "$JQ_EG"'
+      $r[0] as $route | $route.metadata.namespace as $rns
+      | [$route.spec.rules[]?.backendRefs[]? | {k: (.kind // "Service"), n: .name, ns: (.namespace // $rns)}] as $bk
+      | [ .[] | . as $pol | .metadata.namespace as $pns
+          | [ ((.spec.targetRefs // [])[], (.spec.targetRef // empty)) as $t
+              | if   $t.kind == $route.kind and $t.name == $route.metadata.name and $pns == $rns then "cette route"
+                elif $t.kind == "Gateway" and $t.name == $gw and $pns == $gwns then "Gateway " + $gw
+                elif any($bk[]; .k == $t.kind and .n == $t.name and .ns == $pns) then "\($t.kind) \($t.name)"
+                else empty end ]
+            + [ .spec.targetSelectors[]? | select(.kind == $route.kind and $pns == $rns) | (.matchLabels // {}) as $l
+                | select(($l | length) > 0 and all($l | to_entries[]; . as $e | $route.metadata.labels[$e.key]? == $e.value)) | "cette route (labels)" ]
+          | select(length > 0)
+          | "\($pol.kind)  \($pns)/\($pol.metadata.name)  sur \(unique | join(", "))\n    \($pol | verdict_txt)" ]
+      | if length == 0 then "Aucune." else .[] end' "$TMP/pol"
+    show_unread
+  } >"$TMP/k8s"
+}
+
+case "$KIND" in
+  httproutes|httproute|grpcroutes|grpcroute)
+    case "$CMD" in
+      errors|live|net) resolve_route ;;
+      api) resolve_route; route_report ;;
+    esac ;;
+esac
+
+case "$CMD" in
+  errors|live|net|api|certs|probe|debuglog|secret|status)
+    [ -n "$CTX" ] && [ -n "$NS" ] && [ -n "$KIND" ] && [ -n "$NAME" ] || die "usage : k9s-envoy $CMD CONTEXTE NAMESPACE TYPE NOM"
+    "cmd_$CMD" ;;
+  *) sed -n '2,28p' "$0"; exit 2 ;;
+esac

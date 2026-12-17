@@ -1,0 +1,4507 @@
+{
+ "uid": "envoy-gw-cockpit",
+ "title": "Cockpit API Gateway Envoy",
+ "tags": [
+  "envoy",
+  "gateway",
+  "cockpit"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "graphTooltip": 1,
+ "refresh": "1m",
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "timezone": "browser",
+ "templating": {
+  "list": [
+   {
+    "name": "ds_prom",
+    "label": "Métriques",
+    "type": "datasource",
+    "query": "prometheus",
+    "current": {},
+    "hide": 0,
+    "refresh": 1,
+    "options": [],
+    "regex": ""
+   },
+   {
+    "name": "ds_loki",
+    "label": "Logs",
+    "type": "datasource",
+    "query": "loki",
+    "current": {},
+    "hide": 0,
+    "refresh": 1,
+    "options": [],
+    "regex": ""
+   },
+   {
+    "name": "env",
+    "label": "Environnement",
+    "type": "query",
+    "datasource": {
+     "type": "loki",
+     "uid": "${ds_loki}"
+    },
+    "query": {
+     "label": "deployment_environment_name",
+     "refId": "v",
+     "stream": "",
+     "type": 1
+    },
+    "definition": "label_values(deployment_environment_name)",
+    "refresh": 2,
+    "sort": 1,
+    "multi": false,
+    "includeAll": false,
+    "options": [],
+    "current": {},
+    "hide": 0,
+    "regex": ""
+   },
+   {
+    "name": "namespace",
+    "label": "Namespace Gateway",
+    "type": "query",
+    "datasource": {
+     "type": "loki",
+     "uid": "${ds_loki}"
+    },
+    "query": {
+     "label": "k8s_namespace_name",
+     "refId": "v",
+     "stream": "",
+     "type": 1
+    },
+    "definition": "label_values(k8s_namespace_name)",
+    "refresh": 2,
+    "sort": 1,
+    "multi": false,
+    "includeAll": false,
+    "options": [],
+    "current": {},
+    "hide": 0,
+    "regex": ""
+   },
+   {
+    "name": "deployment",
+    "label": "Déploiement Envoy",
+    "type": "query",
+    "datasource": {
+     "type": "loki",
+     "uid": "${ds_loki}"
+    },
+    "query": {
+     "label": "k8s_deployment_name",
+     "refId": "v",
+     "stream": "{k8s_namespace_name=\"$namespace\"}",
+     "type": 1
+    },
+    "definition": "label_values(k8s_deployment_name)",
+    "refresh": 2,
+    "sort": 1,
+    "multi": false,
+    "includeAll": true,
+    "options": [],
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    },
+    "hide": 0,
+    "regex": "",
+    "allValue": ".+"
+   },
+   {
+    "name": "api",
+    "label": "API (nom ou partie du nom)",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "options": [
+     {
+      "text": "",
+      "value": "",
+      "selected": true
+     }
+    ],
+    "hide": 0,
+    "description": "Vide = toutes les APIs"
+   },
+   {
+    "name": "zone",
+    "label": "Endroit",
+    "type": "custom",
+    "query": "Toutes les erreurs : [1-4], 1 Client vers Gateway : 1, 2 Dans la Gateway : 2, 3 Gateway vers Backend : 3, 4 Backend : 4",
+    "options": [
+     {
+      "text": "Toutes les erreurs",
+      "value": "[1-4]",
+      "selected": true
+     },
+     {
+      "text": "1 Client vers Gateway",
+      "value": "1",
+      "selected": false
+     },
+     {
+      "text": "2 Dans la Gateway",
+      "value": "2",
+      "selected": false
+     },
+     {
+      "text": "3 Gateway vers Backend",
+      "value": "3",
+      "selected": false
+     },
+     {
+      "text": "4 Backend",
+      "value": "4",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": "Toutes les erreurs",
+     "value": "[1-4]"
+    },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0
+   },
+   {
+    "name": "code",
+    "label": "Code HTTP",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "options": [
+     {
+      "text": "",
+      "value": "",
+      "selected": true
+     }
+    ],
+    "hide": 0,
+    "description": "Exemples : 503, 40"
+   },
+   {
+    "name": "filtre",
+    "label": "Filtre métriques",
+    "type": "adhoc",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds_prom}"
+    },
+    "filters": [],
+    "hide": 0
+   },
+   {
+    "name": "hcm",
+    "label": "Listener HTTP",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds_prom}"
+    },
+    "query": {
+     "qryType": 1,
+     "query": "label_values(envoy_http_downstream_rq_total, envoy_http_conn_manager_prefix)",
+     "refId": "v"
+    },
+    "definition": "label_values(envoy_http_conn_manager_prefix)",
+    "refresh": 2,
+    "sort": 1,
+    "multi": true,
+    "includeAll": true,
+    "options": [],
+    "current": {
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "hide": 0,
+    "regex": "/^(?!.*(admin|ready|stats|prometheus)).*$/"
+   },
+   {
+    "name": "pod",
+    "label": "Label du pod (métriques)",
+    "type": "custom",
+    "query": "pod, k8s_pod_name, kubernetes_pod_name, instance",
+    "options": [
+     {
+      "text": "pod",
+      "value": "pod",
+      "selected": true
+     },
+     {
+      "text": "k8s_pod_name",
+      "value": "k8s_pod_name",
+      "selected": false
+     },
+     {
+      "text": "kubernetes_pod_name",
+      "value": "kubernetes_pod_name",
+      "selected": false
+     },
+     {
+      "text": "instance",
+      "value": "instance",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": "pod",
+     "value": "pod"
+    },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0
+   },
+   {
+    "name": "parse",
+    "type": "constant",
+    "query": "|= \"response_code_details\" | json | label_format code=`{{or .response_code .status_code .response_status .code}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+    "current": {
+     "text": "|= \"response_code_details\" | json | label_format code=`{{or .response_code .status_code .response_status .code}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+     "value": "|= \"response_code_details\" | json | label_format code=`{{or .response_code .status_code .response_status .code}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+     "selected": false
+    },
+    "options": [
+     {
+      "text": "|= \"response_code_details\" | json | label_format code=`{{or .response_code .status_code .response_status .code}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+      "value": "|= \"response_code_details\" | json | label_format code=`{{or .response_code .status_code .response_status .code}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+      "selected": true
+     }
+    ],
+    "hide": 2,
+    "skipUrlSync": true
+   },
+   {
+    "name": "internes",
+    "type": "constant",
+    "query": "xds_cluster|prometheus_stats|.*(admin|otel|opentelemetry|accesslog|ratelimit|jwks).*",
+    "current": {
+     "text": "xds_cluster|prometheus_stats|.*(admin|otel|opentelemetry|accesslog|ratelimit|jwks).*",
+     "value": "xds_cluster|prometheus_stats|.*(admin|otel|opentelemetry|accesslog|ratelimit|jwks).*",
+     "selected": false
+    },
+    "options": [
+     {
+      "text": "xds_cluster|prometheus_stats|.*(admin|otel|opentelemetry|accesslog|ratelimit|jwks).*",
+      "value": "xds_cluster|prometheus_stats|.*(admin|otel|opentelemetry|accesslog|ratelimit|jwks).*",
+      "selected": true
+     }
+    ],
+    "hide": 2,
+    "skipUrlSync": true
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": [],
+ "panels": [
+  {
+   "id": 38,
+   "type": "row",
+   "title": "1 · LA PLATEFORME VA-T-ELLE BIEN ?  (toutes APIs, non filtré)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Envoy disponibles",
+   "description": "Instances Envoy en service. Orange s'il n'en reste qu'une : plus de redondance.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(envoy_server_live) or vector(0)",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 0,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "green",
+        "value": 2
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Taux d'erreurs 5xx",
+   "description": "Part des réponses 5xx reçues par les clients. Les 401, 403 et 404 n'y sont pas.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "100 * (sum(rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~\"$hcm\", envoy_response_code_class=\"5\"}[$__range])) or vector(0)) / sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~\"$hcm\"}[$__range]))",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 3,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 5
+       }
+      ]
+     },
+     "mappings": [],
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Clusters sans backend sain",
+   "description": "Nombre de clusters dont au moins un Envoy ne voit plus aucun backend sain. Toute requête vers eux finit en 503 No Healthy Upstream. Détail en section 3.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name!~\"${internes:raw}\"}) == bool 0)",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 6,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Config refusée par Envoy",
+   "description": "Envoy a reçu une configuration invalide et garde l'ancienne : un déploiement de route ou d'API n'est pas pris en compte.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_cluster_manager_cds_update_rejected[$__range])) + sum(increase(envoy_listener_manager_lds_update_rejected[$__range]))",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 9,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": [],
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Certificat le plus proche",
+   "description": "Jours avant expiration du premier certificat chargé par Envoy.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "min(envoy_server_days_until_first_cert_expiring < 100000)",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 12,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "d",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 15
+       },
+       {
+        "color": "green",
+        "value": 30
+       }
+      ]
+     },
+     "mappings": [],
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Requêtes totales",
+   "description": "Nombre total de requêtes reçues sur la période affichée.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~\"$hcm\"}[$__range]))",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 15,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "decimals": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Débit moyen",
+   "description": "Requêtes par seconde, en moyenne sur la période.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~\"$hcm\"}[$__range]))",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 18,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "decimals": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Requêtes 4xx",
+   "description": "Volume de 4xx (dont 401, 403, 404). Pour information : ce n'est pas une panne plateforme, donc pas de couleur d'alerte. Détail en section 4.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix=~\"$hcm\", envoy_response_code_class=\"4\"}[$__range])) or 0 * sum(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~\"$hcm\"})",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 21,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "decimals": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 39,
+   "type": "row",
+   "title": "2 · OÙ ÇA CASSE ?  Le chemin d'une requête, de gauche à droite  (filtre API : « $api », vide = toutes)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 9,
+   "type": "stat",
+   "title": "1 · Client → Gateway  (downstream)",
+   "description": "Trafic entrant (downstream). Le client a coupé, ou sa requête est invalide. Rien à corriger côté backend.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (famille) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone=`1` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{famille}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 6,
+    "h": 5,
+    "x": 0,
+    "y": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "0 erreur",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "links": [
+      {
+       "title": "Voir les logs de cette zone",
+       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${env:queryparam}&${namespace:queryparam}&${deployment:queryparam}&${filtre:queryparam}&${hcm:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=1&${__url_time_range}",
+       "targetBlank": false
+      }
+     ]
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "coupure"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value_and_name",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 10,
+   "type": "stat",
+   "title": "2 · Dans la Gateway",
+   "description": "Envoy a répondu lui-même, sans contacter de backend : pas de route, token refusé, droits refusés, quota.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (famille) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone=`2` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{famille}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 6,
+    "h": 5,
+    "x": 6,
+    "y": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "0 erreur",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "links": [
+      {
+       "title": "Voir les logs de cette zone",
+       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${env:queryparam}&${namespace:queryparam}&${deployment:queryparam}&${filtre:queryparam}&${hcm:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=2&${__url_time_range}",
+       "targetBlank": false
+      }
+     ]
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "coupure"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value_and_name",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 11,
+   "type": "stat",
+   "title": "3 · Gateway → Backend  (upstream)",
+   "description": "Trafic sortant (upstream). Envoy n'a pas obtenu de réponse complète du backend : aucun backend sain, connexion, TLS, timeout.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (famille) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone=`3` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{famille}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 6,
+    "h": 5,
+    "x": 12,
+    "y": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "0 erreur",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "links": [
+      {
+       "title": "Voir les logs de cette zone",
+       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${env:queryparam}&${namespace:queryparam}&${deployment:queryparam}&${filtre:queryparam}&${hcm:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=3&${__url_time_range}",
+       "targetBlank": false
+      }
+     ]
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "coupure"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value_and_name",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 12,
+   "type": "stat",
+   "title": "4 · Backend",
+   "description": "Le réseau va bien : le backend a répondu, et c'est lui qui a renvoyé l'erreur. À transmettre à l'équipe de l'API.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (famille) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone=`4` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{famille}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 6,
+    "h": 5,
+    "x": 18,
+    "y": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "0 erreur",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "links": [
+      {
+       "title": "Voir les logs de cette zone",
+       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${env:queryparam}&${namespace:queryparam}&${deployment:queryparam}&${filtre:queryparam}&${hcm:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=4&${__url_time_range}",
+       "targetBlank": false
+      }
+     ]
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "coupure"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "sum"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value_and_name",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 13,
+   "type": "timeseries",
+   "title": "Pannes : 5xx et coupures, par endroit",
+   "description": "Nombre d'erreurs, colorées selon l'endroit où la requête a échoué.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (zone) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | famille=~`5xx|coupure` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{zone}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 11
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 0,
+      "fillOpacity": 85,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune donnée",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "1"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "1 · Client → Gateway"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "2"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "2 · Dans la Gateway"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "3"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "3 · Gateway → Backend"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "4 · Backend"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Refus : 4xx, par endroit",
+   "description": "401, 403, 404, 429... Orange : refusé par la Gateway. Jaune : refusé par l'API elle-même.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (zone) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | famille=`4xx` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{zone}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 11
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 0,
+      "fillOpacity": 85,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune donnée",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "1"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "1 · Client → Gateway"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "2"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "2 · Dans la Gateway"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "3"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "3 · Gateway → Backend"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "4 · Backend"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 15,
+   "type": "table",
+   "title": "Pourquoi ? Les causes, de la plus à la moins fréquente",
+   "description": "Cliquer sur une API pour filtrer tout le dashboard dessus.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(50, sum by (zone, cause, code, api) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone!=`0` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 15,
+    "h": 10,
+    "x": 0,
+    "y": 19
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Rien à signaler",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Où"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "1": {
+            "text": "1 · Client → Gateway",
+            "color": "#338ced",
+            "index": 0
+           },
+           "2": {
+            "text": "2 · Dans la Gateway",
+            "color": "#e76624",
+            "index": 1
+           },
+           "3": {
+            "text": "3 · Gateway → Backend",
+            "color": "#00a888",
+            "index": 2
+           },
+           "4": {
+            "text": "4 · Backend",
+            "color": "#d28e05",
+            "index": 3
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "custom.width",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "API"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Filtrer sur cette API",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${env:queryparam}&${namespace:queryparam}&${deployment:queryparam}&${filtre:queryparam}&${hcm:queryparam}&${pod:queryparam}&var-api=${__value.raw}&var-zone=${zone}&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Code HTTP"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 100
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "zone": 0,
+       "cause": 1,
+       "code": 2,
+       "api": 3,
+       "Value #A": 4
+      },
+      "renameByName": {
+       "zone": "Où",
+       "cause": "Cause",
+       "code": "Code HTTP",
+       "api": "API",
+       "Value #A": "Nombre",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "type": "text",
+   "title": "Que faire selon la cause ?",
+   "gridPos": {
+    "w": 9,
+    "h": 10,
+    "x": 15,
+    "y": 19
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "| Cause | Premier réflexe |\n|---|---|\n| **3 Aucun backend sain** | Section 3, colonne *État* |\n| **3 Connexion impossible** | Port, NetworkPolicy, pod arrêté |\n| **3 TLS en échec** | Certificat, CA ou SNI du backend ; lire `response_code_details` |\n| **3 Timeout de réponse** | Backend trop lent, ou timeout de route trop court |\n| **3 Connexion coupée** | Pod redémarré, keep-alive du backend trop court |\n| **3 Circuit breaker ouvert** | Trop de requêtes en parallèle vers ce cluster |\n| **2 Aucune route** | Host, path ou méthode absents de la configuration |\n| **2 Token refusé (JWT)** | Section 4 : expiré, absent ou mauvais émetteur |\n| **2 Droits refusés (RBAC)** | Section 4 : nom de la règle |\n| **4 Erreur du backend** | Logs applicatifs de l'API |\n"
+   },
+   "transparent": false
+  },
+  {
+   "id": 17,
+   "type": "table",
+   "title": "Toutes les APIs : laquelle souffre ?  (non filtré, cliquer pour zoomer)",
+   "description": "Une ligne par API (champ upstream_service).",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (api) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} [$__range]))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (api) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | zone=~`2|3` | famille=`5xx` [$__range]))",
+     "refId": "B",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (api) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | zone=`4` | famille=`5xx` [$__range]))",
+     "refId": "C",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (api) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | famille=`4xx` [$__range]))",
+     "refId": "D",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 10,
+    "x": 0,
+    "y": 29
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Aucun log trouvé : vérifier « Namespace Gateway » et « Déploiement Envoy » en haut",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "API"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Zoomer sur cette API",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${env:queryparam}&${namespace:queryparam}&${deployment:queryparam}&${filtre:queryparam}&${hcm:queryparam}&${pod:queryparam}&var-api=${__value.raw}&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "% de 5xx"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 0.01
+          },
+          {
+           "color": "red",
+           "value": 0.05
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "basic"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx Gateway ou réseau"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx renvoyés par le backend"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "% de 5xx",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "calculateField",
+     "options": {
+      "mode": "reduceRow",
+      "reduce": {
+       "reducer": "sum",
+       "include": [
+        "Value #B",
+        "Value #C"
+       ]
+      },
+      "alias": "5xx total"
+     }
+    },
+    {
+     "id": "calculateField",
+     "options": {
+      "mode": "binary",
+      "binary": {
+       "left": "5xx total",
+       "operator": "/",
+       "right": "Value #A"
+      },
+      "alias": "pct"
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "5xx total": true
+      },
+      "indexByName": {
+       "api": 0,
+       "pct": 1,
+       "Value #B": 2,
+       "Value #C": 3,
+       "Value #D": 4,
+       "Value #A": 5
+      },
+      "renameByName": {
+       "api": "API",
+       "pct": "% de 5xx",
+       "Value #B": "5xx Gateway ou réseau",
+       "Value #C": "5xx renvoyés par le backend",
+       "Value #D": "4xx",
+       "Value #A": "Requêtes"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "type": "row",
+   "title": "3 · UPSTREAM : LES BACKENDS  (filtre API : « $api »)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 39,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 18,
+   "type": "table",
+   "title": "État des clusters, les plus malades en premier",
+   "description": "Sains / Total = nombre de pods (endpoints) derrière chaque cluster. État = le pire constaté parmi les instances Envoy.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "(max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) == bool 0) + 2 * (max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > bool 0) * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) == bool 0) + 3 * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > bool 0) * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) < bool max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}))",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"})",
+     "refId": "B",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"})",
+     "refId": "C",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_cx_none_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__range]))",
+     "refId": "D",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_cx_connect_fail{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__range]))",
+     "refId": "E",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "(sum by (envoy_cluster_name) (increase(envoy_cluster_ssl_connection_error{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__range])) or 0 * max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"})) + (sum by (envoy_cluster_name) (increase(envoy_cluster_ssl_fail_verify_error{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__range])) or 0 * max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"})) + (sum by (envoy_cluster_name) (increase(envoy_cluster_ssl_fail_verify_san{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__range])) or 0 * max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}))",
+     "refId": "F",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_timeout{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__range]))",
+     "refId": "G",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "max by (envoy_cluster_name) (envoy_cluster_outlier_detection_ejections_active{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"})",
+     "refId": "H",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 15,
+    "h": 13,
+    "x": 0,
+    "y": 40
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Rien à signaler",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "État"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "0": {
+            "text": "OK",
+            "color": "green",
+            "index": 0
+           },
+           "1": {
+            "text": "Liste vide : aucun endpoint reçu",
+            "color": "red",
+            "index": 1
+           },
+           "2": {
+            "text": "Endpoints reçus, tous KO",
+            "color": "red",
+            "index": 2
+           },
+           "3": {
+            "text": "Une partie des backends KO",
+            "color": "orange",
+            "index": 3
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "custom.width",
+        "value": 230
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Cluster"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 260
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Rejets « aucun sain »"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Connexions ratées"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Erreurs TLS"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Timeouts"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Rejets « aucun sain »",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "envoy_cluster_name": 0,
+       "Value #A": 1,
+       "Value #B": 2,
+       "Value #C": 3,
+       "Value #D": 4,
+       "Value #E": 5,
+       "Value #F": 6,
+       "Value #G": 7,
+       "Value #H": 8
+      },
+      "renameByName": {
+       "envoy_cluster_name": "Cluster",
+       "Value #A": "État",
+       "Value #B": "Sains",
+       "Value #C": "Total",
+       "Value #D": "Rejets « aucun sain »",
+       "Value #E": "Connexions ratées",
+       "Value #F": "Erreurs TLS",
+       "Value #G": "Timeouts",
+       "Value #H": "Pods éjectés"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "type": "text",
+   "title": "503 No Healthy Upstream : trouver le coupable",
+   "gridPos": {
+    "w": 9,
+    "h": 13,
+    "x": 15,
+    "y": 40
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "**Partir de la colonne _État_ du tableau à gauche.**\n\n**« Liste vide »** : Envoy n'a reçu aucun pod pour ce cluster. Le problème est dans Kubernetes ou dans le contrôleur de la Gateway.\n```\nkubectl -n <ns> get endpointslices -l kubernetes.io/service-name=<service>\nkubectl -n <ns> get pods -o wide\nkubectl -n <ns> describe svc <service>\n```\n- Aucun endpoint prêt : pods arrêtés, `readinessProbe` en échec, ou `selector` du Service qui ne correspond pas aux pods.\n- Des endpoints prêts existent : Envoy n'est pas à jour. Regarder le contrôleur et *Config refusée*.\n\n**« Endpoints reçus, tous KO »** : Envoy connaît les pods mais les a écartés.\n```\nkubectl -n <ns-gateway> port-forward <pod-envoy> 19001:19001\ncurl -s localhost:19001/clusters | grep \"<cluster>\" | grep health_flags\n```\n- `/failed_active_hc` : le health check d'Envoy échoue (port, chemin, TLS, NetworkPolicy).\n- `/failed_outlier_check` : Envoy a éjecté le pod après trop d'erreurs. Lire ses logs.\n- `/failed_eds_health` : Kubernetes le déclare non prêt.\n\nLe port d'admin (19001 ici) peut être différent chez vous.\n"
+   },
+   "transparent": false
+  },
+  {
+   "id": 20,
+   "type": "state-timeline",
+   "title": "Quand les clusters ont-ils été en panne ?",
+   "description": "Seuls les clusters dégradés apparaissent. Un vide = aucun problème.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "((max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) == bool 0) + 2 * (max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > bool 0) * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) == bool 0) + 3 * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > bool 0) * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) < bool max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}))) > 0",
+     "refId": "A",
+     "legendFormat": "{{envoy_cluster_name}}",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 7,
+    "x": 0,
+    "y": 53
+   },
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "OK",
+         "color": "green",
+         "index": 0
+        },
+        "1": {
+         "text": "Liste vide : aucun endpoint reçu",
+         "color": "red",
+         "index": 1
+        },
+        "2": {
+         "text": "Endpoints reçus, tous KO",
+         "color": "red",
+         "index": 2
+        },
+        "3": {
+         "text": "Une partie des backends KO",
+         "color": "orange",
+         "index": 3
+        }
+       }
+      }
+     ],
+     "noValue": "Aucun cluster dégradé sur la période",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       }
+      ]
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "lineWidth": 0,
+      "spanNulls": false
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "mergeValues": true,
+    "showValue": "auto",
+    "alignValue": "left",
+    "rowHeight": 0.8,
+    "legend": {
+     "showLegend": false,
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "single",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 21,
+   "type": "timeseries",
+   "title": "Échecs vers les backends, par type",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_cluster_upstream_cx_none_healthy{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval]))",
+     "refId": "A",
+     "legendFormat": "Aucun backend sain",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_cluster_upstream_cx_connect_fail{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval]))",
+     "refId": "B",
+     "legendFormat": "Connexion ratée",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_cluster_upstream_rq_timeout{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval]))",
+     "refId": "C",
+     "legendFormat": "Timeout de réponse",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_cluster_upstream_rq_rx_reset{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval]))",
+     "refId": "D",
+     "legendFormat": "Reset reçu du backend",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_cluster_upstream_rq_pending_overflow{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval]))",
+     "refId": "E",
+     "legendFormat": "Circuit breaker",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 60
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune donnée",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Aucun backend sain"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Connexion ratée"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Timeout de réponse"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Reset reçu du backend"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Circuit breaker"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9887ef"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "max"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 22,
+   "type": "timeseries",
+   "title": "Réponses des clusters, par classe HTTP",
+   "description": "Inclut certains 5xx générés par Envoy lui-même (timeout, aucun backend sain). Pour savoir qui a répondu, utiliser la section 2.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum by (envoy_response_code_class) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval]))",
+     "refId": "A",
+     "legendFormat": "{{envoy_response_code_class}}xx",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 60
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "min": 0,
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune donnée",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "2xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "3xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "5xx"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 41,
+   "type": "row",
+   "title": "4 · DOWNSTREAM : CLIENTS, ACCÈS REFUSÉS ET TLS ENTRANT  (filtre API : « $api »)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 68,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 23,
+   "type": "timeseries",
+   "title": "401, 403, 404 et autres 4xx, par cause",
+   "description": "« 2 » = refusé par la Gateway, « 4 » = refusé par l'API.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (code, cause) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | famille=`4xx` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{code}} · {{cause}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 0,
+    "y": 69
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 0,
+      "fillOpacity": 85,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune donnée",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 24,
+   "type": "timeseries",
+   "title": "TLS côté client : handshakes en échec",
+   "description": "Non filtré par API. Ces échecs arrivent avant HTTP : ils n'apparaissent PAS dans les logs de requêtes, seulement ici.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_listener_ssl_connection_error[$__rate_interval]))",
+     "refId": "A",
+     "legendFormat": "Erreur de handshake",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_listener_ssl_fail_verify_no_cert[$__rate_interval]))",
+     "refId": "B",
+     "legendFormat": "Certificat client absent",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_listener_ssl_fail_verify_error[$__rate_interval]))",
+     "refId": "C",
+     "legendFormat": "Certificat client non reconnu",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_listener_ssl_fail_verify_san[$__rate_interval]))",
+     "refId": "D",
+     "legendFormat": "SAN client refusé",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum(increase(envoy_listener_no_filter_chain_match[$__rate_interval]))",
+     "refId": "E",
+     "legendFormat": "Nom de domaine (SNI) inconnu",
+     "instant": false,
+     "range": true,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 8,
+    "x": 12,
+    "y": 69
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune donnée",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Erreur de handshake"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Certificat client absent"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Certificat client non reconnu"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "SAN client refusé"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nom de domaine (SNI) inconnu"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9887ef"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "max"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 25,
+   "type": "table",
+   "title": "Qui est refusé, et pour quelle raison exacte ?",
+   "description": "via_upstream = c'est l'API qui a refusé. jwt_authn_access_denied{...} = token. rbac_access_denied_matched_policy[...] = règle RBAC.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(50, sum by (code, consumer, api, zone, response_code_details) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | code=~`401|403` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 9,
+    "x": 0,
+    "y": 77
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Rien à signaler",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Où"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "1": {
+            "text": "1 · Client → Gateway",
+            "color": "#338ced",
+            "index": 0
+           },
+           "2": {
+            "text": "2 · Dans la Gateway",
+            "color": "#e76624",
+            "index": 1
+           },
+           "3": {
+            "text": "3 · Gateway → Backend",
+            "color": "#00a888",
+            "index": 2
+           },
+           "4": {
+            "text": "4 · Backend",
+            "color": "#d28e05",
+            "index": 3
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "custom.width",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Code HTTP"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 100
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "code": 0,
+       "zone": 1,
+       "consumer": 2,
+       "api": 3,
+       "response_code_details": 4,
+       "Value #A": 5
+      },
+      "renameByName": {
+       "code": "Code HTTP",
+       "zone": "Où",
+       "consumer": "Consumer",
+       "api": "API",
+       "response_code_details": "Raison donnée par Envoy",
+       "Value #A": "Nombre",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "type": "row",
+   "title": "5 · ENQUÊTE : PODS, CHEMINS ET LOGS  (filtre API : « $api »)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 86,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 26,
+   "type": "table",
+   "title": "Un pod backend en particulier ?",
+   "description": "Une seule IP en tête = un pod malade. Toutes les IP = problème global de l'API. IP vide = aucun backend n'a pu être choisi.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(30, sum by (upstream_host, api, code, cause) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone=~`3|4` | famille=~`5xx|coupure` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 9,
+    "x": 0,
+    "y": 87
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Rien à signaler",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "upstream_host": 0,
+       "api": 1,
+       "code": 2,
+       "cause": 3,
+       "Value #A": 4
+      },
+      "renameByName": {
+       "upstream_host": "Pod backend (IP:port)",
+       "api": "API",
+       "code": "Code HTTP",
+       "cause": "Cause",
+       "Value #A": "Nombre",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "type": "table",
+   "title": "Quels chemins échouent ?",
+   "description": "Les identifiants dans l'URL sont regroupés sous :id.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(30, sum by (method, chemin, code, cause) (count_over_time({deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone!=`0` | label_format chemin=`{{regexReplaceAll \"[?].*\" .path \"\"}}` | label_format chemin=`{{regexReplaceAll \"/([0-9]+|[0-9a-fA-F-]{16,})\" .chemin \"/:id\"}}` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 12,
+    "h": 9,
+    "x": 12,
+    "y": 87
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Rien à signaler",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "method": 0,
+       "chemin": 1,
+       "code": 2,
+       "cause": 3,
+       "Value #A": 4
+      },
+      "renameByName": {
+       "method": "Méthode",
+       "chemin": "Chemin",
+       "code": "Code HTTP",
+       "cause": "Cause",
+       "Value #A": "Nombre",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "type": "logs",
+   "title": "Logs des requêtes en échec",
+   "description": "Filtrer avec « Endroit » et « Code HTTP » en haut. Cliquer sur une ligne pour voir tous les champs.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "{deployment_environment_name=~\"$env\", k8s_namespace_name=\"$namespace\", k8s_deployment_name=~\"$deployment\"} ${parse:raw} | api=~`.*$api.*` | zone=~`$zone` | code=~`.*$code.*` | line_format `{{.code}}  [{{.cause}}]  {{.method}} {{.path}}  →  api={{.api}}  consumer={{.consumer}}  pod={{or .upstream_host \"-\"}}  tentatives={{or .upstream_attempt_count \"-\"}}  flags={{.response_flags}}  details={{.response_code_details}}`",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "range",
+     "editorMode": "code",
+     "maxLines": 300
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 14,
+    "x": 0,
+    "y": 96
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {
+    "showTime": true,
+    "showLabels": false,
+    "showCommonLabels": false,
+    "wrapLogMessage": true,
+    "prettifyLogMessage": false,
+    "enableLogDetails": true,
+    "dedupStrategy": "none",
+    "sortOrder": "Descending"
+   }
+  },
+  {
+   "id": 43,
+   "type": "row",
+   "title": "6 · TECHNIQUE : ressources Envoy, saturation, latence",
+   "collapsed": true,
+   "gridPos": {
+    "x": 0,
+    "y": 110,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "id": 29,
+     "type": "timeseries",
+     "title": "Débit par pod Envoy",
+     "description": "Les courbes doivent se superposer. Sinon, la charge est mal répartie.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum by ($pod) (rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix=~\"$hcm\"}[$__rate_interval]))",
+       "refId": "A",
+       "legendFormat": "{{$pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 0,
+      "y": 111
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "reqps",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "mean"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 30,
+     "type": "timeseries",
+     "title": "Mémoire par pod Envoy",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum by ($pod) (envoy_server_memory_allocated)",
+       "refId": "A",
+       "legendFormat": "{{$pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 8,
+      "y": 111
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "bytes",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 31,
+     "type": "timeseries",
+     "title": "Temps depuis le dernier redémarrage",
+     "description": "Une chute à zéro = un redémarrage.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "min by ($pod) (envoy_server_uptime)",
+       "refId": "A",
+       "legendFormat": "{{$pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 16,
+      "y": 111
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "s",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "lastNotNull"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 32,
+     "type": "timeseries",
+     "title": "Connexions actives",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(envoy_http_downstream_cx_active{envoy_http_conn_manager_prefix=~\"$hcm\"})",
+       "refId": "A",
+       "legendFormat": "Clients → Gateway (downstream)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(envoy_cluster_upstream_cx_active{envoy_cluster_name!~\"${internes:raw}\"})",
+       "refId": "B",
+       "legendFormat": "Gateway → backends (upstream)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 0,
+      "y": 119
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Clients → Gateway (downstream)"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#338ced"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Gateway → backends (upstream)"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#00a888"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "mean",
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 33,
+     "type": "timeseries",
+     "title": "Requêtes en cours et en attente",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(envoy_cluster_upstream_rq_active{envoy_cluster_name!~\"${internes:raw}\"})",
+       "refId": "A",
+       "legendFormat": "En cours",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(envoy_cluster_upstream_rq_pending_active{envoy_cluster_name!~\"${internes:raw}\"})",
+       "refId": "B",
+       "legendFormat": "En attente d'une connexion",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 8,
+      "y": 119
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "En cours"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#338ced"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "En attente d'une connexion"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#e76624"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "mean",
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 34,
+     "type": "timeseries",
+     "title": "Circuit breakers ouverts",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "max by (envoy_cluster_name) (envoy_cluster_circuit_breakers_default_rq_open{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > 0",
+       "refId": "A",
+       "legendFormat": "{{envoy_cluster_name}} (requêtes)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "max by (envoy_cluster_name) (envoy_cluster_circuit_breakers_default_cx_open{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > 0",
+       "refId": "B",
+       "legendFormat": "{{envoy_cluster_name}} (connexions)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "max by (envoy_cluster_name) (envoy_cluster_circuit_breakers_default_rq_pending_open{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}) > 0",
+       "refId": "C",
+       "legendFormat": "{{envoy_cluster_name}} (attente)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 16,
+      "y": 119
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 35,
+     "type": "timeseries",
+     "title": "Latence p95 : totale et backend seul",
+     "description": "L'écart entre les deux est le temps passé dans la Gateway et sur le réseau client.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "histogram_quantile(0.95, sum by (le) (rate(envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix=~\"$hcm\"}[$__rate_interval])))",
+       "refId": "A",
+       "legendFormat": "Totale, vue du client",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "histogram_quantile(0.95, sum by (le) (rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\"}[$__rate_interval])))",
+       "refId": "B",
+       "legendFormat": "Backend seul",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 0,
+      "y": 127
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "ms",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Totale, vue du client"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#338ced"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Backend seul"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#00a888"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "mean",
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 36,
+     "type": "timeseries",
+     "title": "Configuration refusée par Envoy",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(increase(envoy_cluster_manager_cds_update_rejected[$__rate_interval]))",
+       "refId": "A",
+       "legendFormat": "Clusters (CDS)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(increase(envoy_listener_manager_lds_update_rejected[$__rate_interval]))",
+       "refId": "B",
+       "legendFormat": "Listeners (LDS)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      },
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum(increase(envoy_http_rds_update_rejected[$__rate_interval]))",
+       "refId": "C",
+       "legendFormat": "Routes (RDS)",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 8,
+      "y": 127
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Clusters (CDS)"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#338ced"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Listeners (LDS)"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#e76624"
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Routes (RDS)"
+        },
+        "properties": [
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "#00a888"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 37,
+     "type": "timeseries",
+     "title": "Watchdog : threads Envoy bloqués",
+     "description": "Doit rester à zéro. Sinon Envoy manque de CPU.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum by ($pod) (increase(envoy_server_watchdog_miss[$__rate_interval]))",
+       "refId": "A",
+       "legendFormat": "{{$pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 8,
+      "h": 8,
+      "x": 16,
+      "y": 127
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    }
+   ]
+  }
+ ]
+}
