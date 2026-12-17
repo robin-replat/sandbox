@@ -7,7 +7,7 @@
   "cockpit"
  ],
  "schemaVersion": 39,
- "version": 3,
+ "version": 4,
  "editable": true,
  "graphTooltip": 1,
  "refresh": "5m",
@@ -20,14 +20,59 @@
   "list": [
    {
     "name": "ds_prom",
-    "label": "Métriques",
+    "label": "Environnement",
     "type": "datasource",
     "query": "prometheus",
     "current": {},
     "hide": 0,
     "refresh": 1,
     "options": [],
-    "regex": ""
+    "regex": "/mimir/i",
+    "description": "Choisit les métriques (mimir/...) ; les logs (loki/...) suivent tout seuls."
+   },
+   {
+    "name": "chemin",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds_prom}"
+    },
+    "query": {
+     "qryType": 3,
+     "query": "query_result(label_replace(vector(1), \"ds\", \"${ds_prom:text}\", \"\", \"\"))",
+     "refId": "v"
+    },
+    "definition": "query_result(label_replace(vector(1), \"ds\", \"${ds_prom:text}\", \"\", \"\"))",
+    "regex": "/ds=\"[^\"]*?mimir[^a-z0-9\"]*([^\"]+)\"/i",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "options": [],
+    "current": {},
+    "hide": 2
+   },
+   {
+    "name": "ds_loki",
+    "label": "Logs",
+    "type": "datasource",
+    "query": "loki",
+    "current": {},
+    "hide": 2,
+    "refresh": 1,
+    "options": [],
+    "regex": "/loki[^a-z0-9]*${chemin:regex}$/i"
+   },
+   {
+    "name": "ds_tempo",
+    "label": "Traces",
+    "type": "datasource",
+    "query": "tempo",
+    "current": {},
+    "hide": 2,
+    "refresh": 1,
+    "options": [],
+    "regex": "/tempo[^a-z0-9]*${chemin:regex}$/i"
    },
    {
     "name": "namespace",
@@ -84,7 +129,7 @@
    },
    {
     "name": "api",
-    "label": "API (cluster)",
+    "label": "API",
     "type": "query",
     "datasource": {
      "type": "prometheus",
@@ -110,43 +155,8 @@
     "allValue": ".*"
    },
    {
-    "name": "ds_loki",
-    "label": "Logs",
-    "type": "datasource",
-    "query": "loki",
-    "current": {},
-    "hide": 0,
-    "refresh": 1,
-    "options": [],
-    "regex": ""
-   },
-   {
-    "name": "loki_namespace",
-    "label": "Namespace (logs)",
-    "type": "query",
-    "datasource": {
-     "type": "loki",
-     "uid": "${ds_loki}"
-    },
-    "query": {
-     "label": "k8s_namespace_name",
-     "refId": "v",
-     "stream": "{k8s_pod_name=~\"$pod\"}",
-     "type": 1
-    },
-    "definition": "label_values(k8s_namespace_name)",
-    "refresh": 2,
-    "sort": 1,
-    "multi": false,
-    "includeAll": false,
-    "options": [],
-    "current": {},
-    "hide": 0,
-    "regex": ""
-   },
-   {
     "name": "service",
-    "label": "Upstream service (logs)",
+    "label": "Upstream service",
     "type": "textbox",
     "query": "",
     "current": {
@@ -161,58 +171,42 @@
      }
     ],
     "hide": 0,
-    "description": "Nom ou partie du nom. Vide = tous. Rempli tout seul en cliquant dans le tableau des causes."
+    "description": "Logs seulement. Nom ou partie du nom, vide = tous. Se remplit en cliquant sur une API dans les sections 3 et 5."
    },
    {
-    "name": "zone",
-    "label": "Endroit",
-    "type": "custom",
-    "query": "Toutes les erreurs : [1-4], 1 Client vers Gateway : 1, 2 Dans la Gateway : 2, 3 Gateway vers Backend : 3, 4 Backend : 4",
+    "name": "consumer",
+    "label": "Consumer",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    },
     "options": [
      {
-      "text": "Toutes les erreurs",
-      "value": "[1-4]",
+      "text": "",
+      "value": "",
       "selected": true
-     },
-     {
-      "text": "1 Client vers Gateway",
-      "value": "1",
-      "selected": false
-     },
-     {
-      "text": "2 Dans la Gateway",
-      "value": "2",
-      "selected": false
-     },
-     {
-      "text": "3 Gateway vers Backend",
-      "value": "3",
-      "selected": false
-     },
-     {
-      "text": "4 Backend",
-      "value": "4",
-      "selected": false
      }
     ],
-    "current": {
-     "text": "Toutes les erreurs",
-     "value": "[1-4]"
-    },
-    "multi": false,
-    "includeAll": false,
-    "hide": 0
+    "hide": 0,
+    "description": "Logs seulement. Nom ou partie du nom, vide = tous. Se remplit en cliquant sur un consumer en section 5."
    },
    {
     "name": "code",
     "label": "Code HTTP",
     "type": "custom",
-    "query": "Tous : ., 401, 403, 404, 429, 500, 502, 503, 504",
+    "query": "Tous : ., 400, 401, 403, 404, 429, 500, 502, 503, 504",
     "options": [
      {
       "text": "Tous",
       "value": ".",
       "selected": true
+     },
+     {
+      "text": "400",
+      "value": "400",
+      "selected": false
      },
      {
       "text": "401",
@@ -264,6 +258,46 @@
     "hide": 0
    },
    {
+    "name": "zone",
+    "label": "Endroit",
+    "type": "custom",
+    "query": "Toutes les erreurs : [2-4], 1 Client parti ou requête invalide : 1, 2 Dans la Gateway : 2, 3 Gateway vers Backend : 3, 4 Backend : 4",
+    "options": [
+     {
+      "text": "Toutes les erreurs",
+      "value": "[2-4]",
+      "selected": true
+     },
+     {
+      "text": "1 Client parti ou requête invalide",
+      "value": "1",
+      "selected": false
+     },
+     {
+      "text": "2 Dans la Gateway",
+      "value": "2",
+      "selected": false
+     },
+     {
+      "text": "3 Gateway vers Backend",
+      "value": "3",
+      "selected": false
+     },
+     {
+      "text": "4 Backend",
+      "value": "4",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": "Toutes les erreurs",
+     "value": "[2-4]"
+    },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0
+   },
+   {
     "name": "recherche",
     "label": "Recherche dans les logs",
     "type": "textbox",
@@ -283,46 +317,82 @@
     "description": "Texte libre, sans tenir compte des majuscules"
    },
    {
-    "name": "container",
-    "label": "Container (logs)",
-    "type": "query",
-    "datasource": {
-     "type": "loki",
-     "uid": "${ds_loki}"
-    },
-    "query": {
-     "label": "k8s_container_name",
-     "refId": "v",
-     "stream": "{k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"}",
-     "type": 1
-    },
-    "definition": "label_values(k8s_container_name)",
-    "refresh": 2,
-    "sort": 1,
-    "multi": true,
-    "includeAll": true,
-    "options": [],
+    "name": "traces",
+    "label": "Traces à afficher",
+    "type": "custom",
+    "query": "Pannes 5xx : status = error, Refus 4xx : span.http.status_code =~ \"4..\" || (span.http.status_code >= 400 && span.http.status_code < 500), Appels lents (plus de 5 s) : duration > 5s",
+    "options": [
+     {
+      "text": "Pannes 5xx",
+      "value": "status = error",
+      "selected": true
+     },
+     {
+      "text": "Refus 4xx",
+      "value": "span.http.status_code =~ \"4..\" || (span.http.status_code >= 400 && span.http.status_code < 500)",
+      "selected": false
+     },
+     {
+      "text": "Appels lents (plus de 5 s)",
+      "value": "duration > 5s",
+      "selected": false
+     }
+    ],
     "current": {
-     "text": [
-      "All"
-     ],
-     "value": [
-      "$__all"
-     ]
+     "text": "Pannes 5xx",
+     "value": "status = error"
     },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0
+   },
+   {
+    "name": "trace",
+    "label": "Trace ID",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "options": [
+     {
+      "text": "",
+      "value": "",
+      "selected": true
+     }
+    ],
     "hide": 0,
-    "regex": "",
-    "allValue": ".+"
+    "description": "Se remplit en cliquant dans les sections 4 et 8. On peut aussi coller un Trace ID."
+   },
+   {
+    "name": "requete",
+    "label": "Request ID",
+    "type": "textbox",
+    "query": "",
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "options": [
+     {
+      "text": "",
+      "value": "",
+      "selected": true
+     }
+    ],
+    "hide": 0,
+    "description": "Se remplit en cliquant dans la section 8."
    },
    {
     "name": "niveau",
-    "label": "Niveau de log",
+    "label": "Niveau (logs système)",
     "type": "custom",
-    "query": "Tous : .*, error : error|critical|fatal, warn : warn|warning, info, debug : debug|trace",
+    "query": "warn et plus : warn|warning|error|critical|fatal, error : error|critical|fatal, Tous : .*, info, debug : debug|trace",
     "options": [
      {
-      "text": "Tous",
-      "value": ".*",
+      "text": "warn et plus",
+      "value": "warn|warning|error|critical|fatal",
       "selected": true
      },
      {
@@ -331,8 +401,8 @@
       "selected": false
      },
      {
-      "text": "warn",
-      "value": "warn|warning",
+      "text": "Tous",
+      "value": ".*",
       "selected": false
      },
      {
@@ -347,8 +417,8 @@
      }
     ],
     "current": {
-     "text": "Tous",
-     "value": ".*"
+     "text": "warn et plus",
+     "value": "warn|warning|error|critical|fatal"
     },
     "multi": false,
     "includeAll": false,
@@ -357,16 +427,16 @@
    {
     "name": "parse",
     "type": "constant",
-    "query": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+    "query": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if and (contains \"basic_auth\" .dt) (contains \"no_cred\" .dt)}}2 Identifiants absents (Basic auth){{else if contains \"basic_auth\" .dt}}2 Identifiants refusés (Basic auth){{else if contains \"api_key\" .dt}}2 Clé API refusée{{else if and (contains \"jwt\" .dt) (contains \"missing\" .dt)}}2 Token absent (JWT){{else if and (contains \"jwt\" .dt) (contains \"expired\" .dt)}}2 Token expiré (JWT){{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
     "current": {
-     "text": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
-     "value": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+     "text": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if and (contains \"basic_auth\" .dt) (contains \"no_cred\" .dt)}}2 Identifiants absents (Basic auth){{else if contains \"basic_auth\" .dt}}2 Identifiants refusés (Basic auth){{else if contains \"api_key\" .dt}}2 Clé API refusée{{else if and (contains \"jwt\" .dt) (contains \"missing\" .dt)}}2 Token absent (JWT){{else if and (contains \"jwt\" .dt) (contains \"expired\" .dt)}}2 Token expiré (JWT){{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+     "value": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if and (contains \"basic_auth\" .dt) (contains \"no_cred\" .dt)}}2 Identifiants absents (Basic auth){{else if contains \"basic_auth\" .dt}}2 Identifiants refusés (Basic auth){{else if contains \"api_key\" .dt}}2 Clé API refusée{{else if and (contains \"jwt\" .dt) (contains \"missing\" .dt)}}2 Token absent (JWT){{else if and (contains \"jwt\" .dt) (contains \"expired\" .dt)}}2 Token expiré (JWT){{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
      "selected": false
     },
     "options": [
      {
-      "text": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
-      "value": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+      "text": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if and (contains \"basic_auth\" .dt) (contains \"no_cred\" .dt)}}2 Identifiants absents (Basic auth){{else if contains \"basic_auth\" .dt}}2 Identifiants refusés (Basic auth){{else if contains \"api_key\" .dt}}2 Clé API refusée{{else if and (contains \"jwt\" .dt) (contains \"missing\" .dt)}}2 Token absent (JWT){{else if and (contains \"jwt\" .dt) (contains \"expired\" .dt)}}2 Token expiré (JWT){{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
+      "value": "| json | listener!=\"admin\" | label_format code=`{{or .response_code .response_status .status_code .http_status .code .status}}`,fl=`,{{.response_flags}},`,dt=`{{lower .response_code_details}}`,api=`{{if eq (or .upstream_service \"-\") \"-\"}}(API inconnue){{else}}{{.upstream_service}}{{end}}`,consumer=`{{if eq (or .gateway_consumer .gateway_consumers \"-\") \"-\"}}(non identifié){{else}}{{or .gateway_consumer .gateway_consumers}}{{end}}` | label_format cause=`{{if eq .code \"\"}}2 Code HTTP introuvable dans le log{{else if or (contains \",DC,\" .fl) (contains \",DR,\" .fl)}}1 Client parti avant la fin{{else if eq .dt \"via_upstream\"}}{{if ge (int .code) 400}}4 Erreur renvoyée par le backend{{else}}0 OK{{end}}{{else if contains \",NR,\" .fl}}2 Aucune route{{else if contains \",NC,\" .fl}}2 Cluster introuvable{{else if and (contains \"basic_auth\" .dt) (contains \"no_cred\" .dt)}}2 Identifiants absents (Basic auth){{else if contains \"basic_auth\" .dt}}2 Identifiants refusés (Basic auth){{else if contains \"api_key\" .dt}}2 Clé API refusée{{else if and (contains \"jwt\" .dt) (contains \"missing\" .dt)}}2 Token absent (JWT){{else if and (contains \"jwt\" .dt) (contains \"expired\" .dt)}}2 Token expiré (JWT){{else if contains \"jwt\" .dt}}2 Token refusé (JWT){{else if contains \"rbac\" .dt}}2 Droits refusés (RBAC){{else if or (contains \",UAEX,\" .fl) (contains \"ext_authz\" .dt)}}2 Refus autorisation externe{{else if or (contains \",RL,\" .fl) (contains \",RLSE,\" .fl)}}2 Quota dépassé (rate limit){{else if contains \",UH,\" .fl}}3 Aucun backend sain{{else if contains \",UO,\" .fl}}3 Circuit breaker ouvert{{else if or (contains \"tls_error\" .dt) (contains \"certificate\" .dt) (contains \"ssl_routines\" .dt)}}3 TLS en échec vers le backend{{else if and (contains \",UF,\" .fl) (contains \"timeout\" .dt)}}3 Connexion trop longue{{else if contains \",UF,\" .fl}}3 Connexion impossible{{else if or (contains \",UT,\" .fl) (contains \",UMSDR,\" .fl) (and (contains \",SI,\" .fl) (eq .code \"504\"))}}3 Timeout de réponse{{else if or (contains \",UC,\" .fl) (contains \",UR,\" .fl) (contains \",LR,\" .fl)}}3 Connexion coupée{{else if contains \",DF,\" .fl}}3 DNS en échec{{else if contains \",UPE,\" .fl}}3 Erreur de protocole backend{{else if contains \",URX,\" .fl}}3 Retries épuisés{{else if or (contains \",DPE,\" .fl) (contains \",IH,\" .fl) (contains \",SI,\" .fl) (contains \",DT,\" .fl)}}1 Requête invalide ou inactive{{else if contains \",OM,\" .fl}}2 Envoy surchargé{{else if eq (int .code) 0}}1 Client parti avant la fin{{else if ge (int .code) 400}}2 Autre refus Gateway{{else}}0 OK{{end}}` | label_format zone=`{{substr 0 1 .cause}}` | label_format famille=`{{if eq .zone \"0\"}}ok{{else if ge (int .code) 500}}5xx{{else if ge (int .code) 400}}4xx{{else}}coupure{{end}}`",
       "selected": true
      }
     ],
@@ -395,14 +465,47 @@
   ]
  },
  "annotations": {
-  "list": []
+  "list": [
+   {
+    "name": "Envoy redémarré",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds_prom}"
+    },
+    "enable": true,
+    "hide": false,
+    "iconColor": "#9887ef",
+    "expr": "(envoy_server_uptime{namespace=\"$namespace\", pod=~\"$pod\"} < bool 120) == 1",
+    "step": "60s",
+    "titleFormat": "Envoy redémarré",
+    "textFormat": "{{pod}}",
+    "tagKeys": "pod",
+    "useValueForTime": false
+   },
+   {
+    "name": "Pods de l'API modifiés",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${ds_prom}"
+    },
+    "enable": true,
+    "hide": false,
+    "iconColor": "#338ced",
+    "expr": "(sum by (envoy_cluster_name) (increase(envoy_cluster_membership_change{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[3m])) > 0) and on () (count(count by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"})) <= 5)",
+    "step": "60s",
+    "titleFormat": "Pods backend ajoutés ou retirés",
+    "textFormat": "{{envoy_cluster_name}}",
+    "tagKeys": "envoy_cluster_name",
+    "useValueForTime": false
+   }
+  ]
  },
  "links": [],
  "panels": [
   {
-   "id": 53,
+   "id": 37,
    "type": "row",
-   "title": "0 · CONTRÔLE DES BRANCHEMENTS : tout doit être vert  (à supprimer ensuite)",
+   "title": "1 · EN BREF : la plateforme va-t-elle bien ?  (toutes les APIs)",
    "collapsed": false,
    "gridPos": {
     "x": 0,
@@ -415,437 +518,8 @@
   {
    "id": 1,
    "type": "stat",
-   "title": "A · Envoy",
-   "description": "Instances Envoy trouvées dans le namespace choisi.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "count(envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"}) or vector(0)",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 4,
-    "h": 4,
-    "x": 0,
-    "y": 1
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "red",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 2,
-   "type": "stat",
-   "title": "B · Trafic",
-   "description": "Rouge : la métrique envoy_http_downstream_rq_total n'existe pas.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "count(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"}) or vector(0)",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 4,
-    "h": 4,
-    "x": 4,
-    "y": 1
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "red",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 3,
-   "type": "stat",
-   "title": "C · Clusters",
-   "description": "Rouge : la métrique envoy_cluster_membership_total n'existe pas.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "count(envoy_cluster_membership_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) or vector(0)",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 4,
-    "h": 4,
-    "x": 8,
-    "y": 1
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "red",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 4,
-   "type": "stat",
-   "title": "D · CPU",
-   "description": "Rouge : les métriques container_* ne sont pas dans cette source.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "count((sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__rate_interval])) and on (pod) envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"})) or vector(0)",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 4,
-    "h": 4,
-    "x": 12,
-    "y": 1
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "red",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 5,
-   "type": "stat",
-   "title": "E · Logs (5 min)",
-   "description": "Rouge : aucun log pour ces pods. Regarder « Namespace (logs) ».",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "sum(count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} [5m])) or vector(0)",
-     "refId": "A",
-     "legendFormat": "",
-     "queryType": "instant",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 4,
-    "h": 4,
-    "x": 16,
-    "y": 1
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "red",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 6,
-   "type": "stat",
-   "title": "F · Requêtes (5 min)",
-   "description": "Rouge alors que E est vert : le format des logs de requêtes est différent.",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "sum(count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` [5m])) or vector(0)",
-     "refId": "A",
-     "legendFormat": "",
-     "queryType": "instant",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 4,
-    "h": 4,
-    "x": 20,
-    "y": 1
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "red",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 54,
-   "type": "row",
-   "title": "1 · LA PLATEFORME VA-T-ELLE BIEN ?  (toutes APIs, non filtré)",
-   "collapsed": false,
-   "gridPos": {
-    "x": 0,
-    "y": 5,
-    "w": 24,
-    "h": 1
-   },
-   "panels": []
-  },
-  {
-   "id": 7,
-   "type": "stat",
    "title": "Envoy disponibles",
-   "description": "Instances Envoy en service. Orange s'il n'en reste qu'une : plus de redondance.",
+   "description": "Instances Envoy en service dans le namespace, quel que soit le pod choisi en haut. Orange = une seule, donc plus de secours.",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -856,7 +530,7 @@
       "type": "prometheus",
       "uid": "${ds_prom}"
      },
-     "expr": "sum(envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"}) or vector(0)",
+     "expr": "sum(envoy_server_live{namespace=\"$namespace\"}) or vector(0)",
      "refId": "A",
      "legendFormat": "",
      "instant": true,
@@ -869,7 +543,7 @@
     "w": 3,
     "h": 4,
     "x": 0,
-    "y": 6
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -915,10 +589,10 @@
    }
   },
   {
-   "id": 8,
+   "id": 2,
    "type": "stat",
    "title": "Taux d'erreurs 5xx",
-   "description": "Part des réponses 5xx reçues par les clients. Les 401, 403 et 404 n'y sont pas.",
+   "description": "Part des réponses 5xx reçues par les clients.",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -942,7 +616,7 @@
     "w": 3,
     "h": 4,
     "x": 3,
-    "y": 6
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -989,10 +663,83 @@
    }
   },
   {
-   "id": 9,
+   "id": 3,
    "type": "stat",
-   "title": "Clusters sans backend sain",
-   "description": "Nombre de clusters dont au moins un Envoy ne voit plus aucun backend sain. Toute requête vers eux finit en 503 No Healthy Upstream. Détail en section 4.",
+   "title": "APIs en difficulté",
+   "description": "APIs avec plus de 5 % de 5xx et plus de 20 requêtes sur la période. Détail en section 2.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${ds_prom}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "count((sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__range])) / (sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range])) > 0) > 0.05) and (sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range])) > 20)) or vector(0)",
+     "refId": "A",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "time_series",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 3,
+    "h": 4,
+    "x": 6,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "N/A",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 3
+       }
+      ]
+     },
+     "mappings": []
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "center",
+    "orientation": "auto"
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "APIs sans backend sain",
+   "description": "Clusters sans aucun pod utilisable : toute requête finit en 503 No Healthy Upstream. Détail en section 6.",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -1015,8 +762,8 @@
    "gridPos": {
     "w": 3,
     "h": 4,
-    "x": 6,
-    "y": 6
+    "x": 9,
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -1058,80 +805,10 @@
    }
   },
   {
-   "id": 10,
-   "type": "stat",
-   "title": "Config refusée par Envoy",
-   "description": "Envoy a reçu une configuration invalide et garde l'ancienne : un déploiement de route ou d'API n'est pas pris en compte.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "sum(increase(envoy_cluster_manager_cds_update_rejected{namespace=\"$namespace\", pod=~\"$pod\"}[$__range])) + sum(increase(envoy_listener_manager_lds_update_rejected{namespace=\"$namespace\", pod=~\"$pod\"}[$__range]))",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 3,
-    "h": 4,
-    "x": 9,
-    "y": 6
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "N/A",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "green",
-        "value": null
-       },
-       {
-        "color": "red",
-        "value": 1
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 11,
+   "id": 5,
    "type": "stat",
    "title": "Certificat le plus proche",
-   "description": "Jours avant expiration du premier certificat chargé par Envoy.",
+   "description": "",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -1155,7 +832,7 @@
     "w": 3,
     "h": 4,
     "x": 12,
-    "y": 6
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -1202,10 +879,10 @@
    }
   },
   {
-   "id": 12,
+   "id": 6,
    "type": "stat",
    "title": "Requêtes totales",
-   "description": "Nombre total de requêtes reçues sur la période affichée.",
+   "description": "",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -1229,7 +906,7 @@
     "w": 3,
     "h": 4,
     "x": 15,
-    "y": 6
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -1268,10 +945,10 @@
    }
   },
   {
-   "id": 13,
+   "id": 7,
    "type": "stat",
    "title": "Débit moyen",
-   "description": "Requêtes par seconde, en moyenne sur la période.",
+   "description": "",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -1295,7 +972,7 @@
     "w": 3,
     "h": 4,
     "x": 18,
-    "y": 6
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -1334,10 +1011,10 @@
    }
   },
   {
-   "id": 14,
+   "id": 8,
    "type": "stat",
    "title": "Requêtes 4xx",
-   "description": "Volume de 4xx (dont 401, 403, 404). Pour information : ce n'est pas une panne plateforme, donc pas de couleur d'alerte. Détail en section 5.",
+   "description": "Pour information, sans couleur d'alerte. Détail en section 5.",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -1361,7 +1038,7 @@
     "w": 3,
     "h": 4,
     "x": 21,
-    "y": 6
+    "y": 1
    },
    "fieldConfig": {
     "defaults": {
@@ -1400,671 +1077,7 @@
    }
   },
   {
-   "id": 55,
-   "type": "row",
-   "title": "2 · LES PODS ENVOY SONT-ILS ÉQUILIBRÉS ?",
-   "collapsed": false,
-   "gridPos": {
-    "x": 0,
-    "y": 10,
-    "w": 24,
-    "h": 1
-   },
-   "panels": []
-  },
-  {
-   "id": 15,
-   "type": "stat",
-   "title": "Écart de trafic entre pods",
-   "description": "(pod le plus chargé - le moins chargé) / moyenne. 0 % = répartition parfaite.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "100 * (max(sum by (pod) (rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range]))) - min(sum by (pod) (rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range])))) / avg(sum by (pod) (rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range])))",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 4,
-    "x": 0,
-    "y": 11
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percent",
-     "noValue": "N/A",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "green",
-        "value": null
-       },
-       {
-        "color": "orange",
-        "value": 30
-       },
-       {
-        "color": "red",
-        "value": 60
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 16,
-   "type": "stat",
-   "title": "Écart de CPU entre pods",
-   "description": "Même calcul sur le CPU consommé.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "100 * (max((sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__range])) and on (pod) envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"})) - min((sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__range])) and on (pod) envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"}))) / avg((sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__range])) and on (pod) envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"}))",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 4,
-    "x": 6,
-    "y": 11
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percent",
-     "noValue": "N/A",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "green",
-        "value": null
-       },
-       {
-        "color": "orange",
-        "value": 30
-       },
-       {
-        "color": "red",
-        "value": 60
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 17,
-   "type": "stat",
-   "title": "CPU bridé (throttling)",
-   "description": "Part du temps où Kubernetes freine le pod le plus touché, car il atteint sa limite CPU. Provoque lenteurs et timeouts. N/A = pas de limite CPU.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "100 * max(sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__range])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__range])))",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 4,
-    "x": 12,
-    "y": 11
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percent",
-     "noValue": "N/A",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "green",
-        "value": null
-       },
-       {
-        "color": "orange",
-        "value": 5
-       },
-       {
-        "color": "red",
-        "value": 25
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 1
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 18,
-   "type": "stat",
-   "title": "Dernier redémarrage",
-   "description": "Temps écoulé depuis le redémarrage le plus récent.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "min(envoy_server_uptime{namespace=\"$namespace\", pod=~\"$pod\"})",
-     "refId": "A",
-     "legendFormat": "",
-     "instant": true,
-     "range": false,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 4,
-    "x": 18,
-    "y": 11
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "s",
-     "noValue": "N/A",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "orange",
-        "value": null
-       },
-       {
-        "color": "green",
-        "value": 3600
-       }
-      ]
-     },
-     "mappings": []
-    },
-    "overrides": []
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "",
-     "values": false
-    },
-    "colorMode": "background",
-    "graphMode": "none",
-    "textMode": "auto",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 19,
-   "type": "timeseries",
-   "title": "Débit par pod",
-   "description": "Les courbes doivent se superposer.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "sum by (pod) (rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
-     "refId": "A",
-     "legendFormat": "{{pod}}",
-     "instant": false,
-     "range": true,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 8,
-    "h": 8,
-    "x": 0,
-    "y": 15
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "reqps",
-     "min": 0,
-     "custom": {
-      "drawStyle": "line",
-      "lineWidth": 2,
-      "fillOpacity": 0,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "none",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "mean",
-      "max"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 20,
-   "type": "timeseries",
-   "title": "CPU par pod (en cœurs)",
-   "description": "1 = un cœur entier.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\", container!=\"\"}[$__rate_interval])) and on (pod) envoy_server_live{namespace=\"$namespace\", pod=~\"$pod\"})",
-     "refId": "A",
-     "legendFormat": "{{pod}}",
-     "instant": false,
-     "range": true,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 8,
-    "h": 8,
-    "x": 8,
-    "y": 15
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "min": 0,
-     "custom": {
-      "drawStyle": "line",
-      "lineWidth": 2,
-      "fillOpacity": 0,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "none",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "mean",
-      "max"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 21,
-   "type": "timeseries",
-   "title": "Mémoire Envoy par pod",
-   "description": "",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "sum by (pod) (envoy_server_memory_allocated{namespace=\"$namespace\", pod=~\"$pod\"})",
-     "refId": "A",
-     "legendFormat": "{{pod}}",
-     "instant": false,
-     "range": true,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 8,
-    "h": 8,
-    "x": 16,
-    "y": 15
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bytes",
-     "min": 0,
-     "custom": {
-      "drawStyle": "line",
-      "lineWidth": 2,
-      "fillOpacity": 0,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "none",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "mean",
-      "max"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 22,
-   "type": "timeseries",
-   "title": "Connexions clients par pod",
-   "description": "",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "sum by (pod) (envoy_http_downstream_cx_active{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"})",
-     "refId": "A",
-     "legendFormat": "{{pod}}",
-     "instant": false,
-     "range": true,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 8,
-    "h": 8,
-    "x": 0,
-    "y": 23
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "min": 0,
-     "custom": {
-      "drawStyle": "line",
-      "lineWidth": 2,
-      "fillOpacity": 0,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "none",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "mean",
-      "max"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 23,
-   "type": "timeseries",
-   "title": "Erreurs 5xx par pod",
-   "description": "Un seul pod en erreur = problème de ce pod. Tous = problème d'API ou de configuration.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "sum by (pod) (rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__rate_interval]))",
-     "refId": "A",
-     "legendFormat": "{{pod}}",
-     "instant": false,
-     "range": true,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 8,
-    "h": 8,
-    "x": 8,
-    "y": 23
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "reqps",
-     "min": 0,
-     "custom": {
-      "drawStyle": "line",
-      "lineWidth": 2,
-      "fillOpacity": 0,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "none",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "mean",
-      "max"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 24,
+   "id": 9,
    "type": "timeseries",
    "title": "Trafic reçu, par classe HTTP",
    "description": "",
@@ -2088,10 +1101,10 @@
     }
    ],
    "gridPos": {
-    "w": 8,
-    "h": 8,
-    "x": 16,
-    "y": 23
+    "w": 24,
+    "h": 7,
+    "x": 0,
+    "y": 5
    },
    "fieldConfig": {
     "defaults": {
@@ -2197,1078 +1210,23 @@
    "interval": "30s"
   },
   {
-   "id": 56,
+   "id": 38,
    "type": "row",
-   "title": "3 · OÙ ÇA CASSE ?  Le chemin d'une requête, de gauche à droite  (API : $api)",
+   "title": "2 · QUELLE API SOUFFRE ?  (toutes les APIs, cliquer sur un nom pour zoomer)",
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 31,
+    "y": 12,
     "w": 24,
     "h": 1
    },
    "panels": []
   },
   {
-   "id": 27,
-   "type": "stat",
-   "title": "1 · Client → Gateway  (downstream)",
-   "description": "Trafic entrant (downstream). Le client a coupé, ou sa requête est invalide. Rien à corriger côté backend.",
-   "datasource": {
-    "type": "datasource",
-    "uid": "-- Dashboard --"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "datasource",
-      "uid": "-- Dashboard --"
-     },
-     "panelId": 25,
-     "refId": "A"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 5,
-    "x": 0,
-    "y": 32
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0 erreur",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0,
-     "links": [
-      {
-       "title": "Voir les logs de cette zone",
-       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=1&${__url_time_range}",
-       "targetBlank": false
-      }
-     ]
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^5xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^4xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^coupure/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "sum"
-     ],
-     "fields": "/zone 1/",
-     "values": false
-    },
-    "colorMode": "value",
-    "graphMode": "area",
-    "textMode": "value_and_name",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 28,
-   "type": "stat",
-   "title": "2 · Dans la Gateway",
-   "description": "Envoy a répondu lui-même, sans contacter de backend : pas de route, token refusé, droits refusés, quota.",
-   "datasource": {
-    "type": "datasource",
-    "uid": "-- Dashboard --"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "datasource",
-      "uid": "-- Dashboard --"
-     },
-     "panelId": 25,
-     "refId": "A"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 5,
-    "x": 6,
-    "y": 32
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0 erreur",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0,
-     "links": [
-      {
-       "title": "Voir les logs de cette zone",
-       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=2&${__url_time_range}",
-       "targetBlank": false
-      }
-     ]
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^5xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^4xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^coupure/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "sum"
-     ],
-     "fields": "/zone 2/",
-     "values": false
-    },
-    "colorMode": "value",
-    "graphMode": "area",
-    "textMode": "value_and_name",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 29,
-   "type": "stat",
-   "title": "3 · Gateway → Backend  (upstream)",
-   "description": "Trafic sortant (upstream). Envoy n'a pas obtenu de réponse complète du backend : aucun backend sain, connexion, TLS, timeout.",
-   "datasource": {
-    "type": "datasource",
-    "uid": "-- Dashboard --"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "datasource",
-      "uid": "-- Dashboard --"
-     },
-     "panelId": 25,
-     "refId": "A"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 5,
-    "x": 12,
-    "y": 32
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0 erreur",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0,
-     "links": [
-      {
-       "title": "Voir les logs de cette zone",
-       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=3&${__url_time_range}",
-       "targetBlank": false
-      }
-     ]
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^5xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^4xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^coupure/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "sum"
-     ],
-     "fields": "/zone 3/",
-     "values": false
-    },
-    "colorMode": "value",
-    "graphMode": "area",
-    "textMode": "value_and_name",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 30,
-   "type": "stat",
-   "title": "4 · Backend",
-   "description": "Le réseau va bien : le backend a répondu, et c'est lui qui a renvoyé l'erreur. À transmettre à l'équipe de l'API.",
-   "datasource": {
-    "type": "datasource",
-    "uid": "-- Dashboard --"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "datasource",
-      "uid": "-- Dashboard --"
-     },
-     "panelId": 25,
-     "refId": "A"
-    }
-   ],
-   "gridPos": {
-    "w": 6,
-    "h": 5,
-    "x": 18,
-    "y": 32
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0 erreur",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": [],
-     "decimals": 0,
-     "links": [
-      {
-       "title": "Voir les logs de cette zone",
-       "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-api=${api}&var-zone=4&${__url_time_range}",
-       "targetBlank": false
-      }
-     ]
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^5xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^4xx/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^coupure/"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "sum"
-     ],
-     "fields": "/zone 4/",
-     "values": false
-    },
-    "colorMode": "value",
-    "graphMode": "area",
-    "textMode": "value_and_name",
-    "justifyMode": "center",
-    "orientation": "auto"
-   }
-  },
-  {
-   "id": 25,
-   "type": "timeseries",
-   "title": "Pannes : 5xx et coupures, par endroit",
-   "description": "Nombre d'erreurs, colorées selon l'endroit où la requête a échoué.",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "sum by (zone, famille) (count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | zone!=`0` [$__interval]))",
-     "refId": "A",
-     "legendFormat": "{{famille}} (zone {{zone}})",
-     "queryType": "range",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 0,
-    "y": 37
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "min": 0,
-     "custom": {
-      "drawStyle": "bars",
-      "lineWidth": 0,
-      "fillOpacity": 85,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "normal",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune erreur",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "5xx (zone 1)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "1 · Client → Gateway"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "5xx (zone 2)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#e76624"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "2 · Dans la Gateway"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "5xx (zone 3)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#00a888"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "3 · Gateway → Backend"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "5xx (zone 4)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "4 · Backend"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "coupure (zone 1)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "1 · Client → Gateway (coupure)"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "coupure (zone 2)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#e76624"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "2 · Dans la Gateway (coupure)"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "coupure (zone 3)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#00a888"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "3 · Gateway → Backend (coupure)"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "coupure (zone 4)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "4 · Backend (coupure)"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^4xx/"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": true,
-         "viz": true
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "sum"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 26,
-   "type": "timeseries",
-   "title": "Refus : 4xx, par endroit",
-   "description": "401, 403, 404, 429... Orange : refusé par la Gateway. Jaune : refusé par l'API elle-même.",
-   "datasource": {
-    "type": "datasource",
-    "uid": "-- Dashboard --"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "datasource",
-      "uid": "-- Dashboard --"
-     },
-     "panelId": 25,
-     "refId": "A"
-    }
-   ],
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 12,
-    "y": 37
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "min": 0,
-     "custom": {
-      "drawStyle": "bars",
-      "lineWidth": 0,
-      "fillOpacity": 85,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "normal",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucun refus",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "4xx (zone 1)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "1 · Client → Gateway"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "4xx (zone 2)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#e76624"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "2 · Dans la Gateway"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "4xx (zone 3)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#00a888"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "3 · Gateway → Backend"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "4xx (zone 4)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       },
-       {
-        "id": "displayName",
-        "value": "4 · Backend"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byRegexp",
-       "options": "/^(5xx|coupure)/"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": true,
-         "viz": true
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "sum"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 31,
+   "id": 10,
    "type": "table",
-   "title": "Pourquoi ? Les causes, de la plus à la moins fréquente",
-   "description": "Cliquer sur une API pour filtrer tout le dashboard dessus.",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "topk(50, sum by (zone, cause, code, api) (count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | zone!=`0` [$__range])))",
-     "refId": "A",
-     "legendFormat": "",
-     "queryType": "instant",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 15,
-    "h": 10,
-    "x": 0,
-    "y": 45
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "Rien à signaler",
-     "custom": {
-      "align": "auto",
-      "filterable": true,
-      "cellOptions": {
-       "type": "auto"
-      }
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Où"
-      },
-      "properties": [
-       {
-        "id": "mappings",
-        "value": [
-         {
-          "type": "value",
-          "options": {
-           "1": {
-            "text": "1 · Client → Gateway",
-            "color": "#338ced",
-            "index": 0
-           },
-           "2": {
-            "text": "2 · Dans la Gateway",
-            "color": "#e76624",
-            "index": 1
-           },
-           "3": {
-            "text": "3 · Gateway → Backend",
-            "color": "#00a888",
-            "index": 2
-           },
-           "4": {
-            "text": "4 · Backend",
-            "color": "#d28e05",
-            "index": 3
-           }
-          }
-         }
-        ]
-       },
-       {
-        "id": "custom.cellOptions",
-        "value": {
-         "type": "color-text"
-        }
-       },
-       {
-        "id": "custom.width",
-        "value": 190
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Nombre"
-      },
-      "properties": [
-       {
-        "id": "custom.cellOptions",
-        "value": {
-         "type": "gauge",
-         "mode": "basic",
-         "valueDisplayMode": "text"
-        }
-       },
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       },
-       {
-        "id": "min",
-        "value": 0
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "API"
-      },
-      "properties": [
-       {
-        "id": "links",
-        "value": [
-         {
-          "title": "Filtrer sur cette API",
-          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-service=${__value.raw}&var-zone=${zone}&${__url_time_range}",
-          "targetBlank": false
-         }
-        ]
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Code HTTP"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 100
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "showHeader": true,
-    "cellHeight": "sm",
-    "sortBy": [
-     {
-      "displayName": "Nombre",
-      "desc": true
-     }
-    ],
-    "footer": {
-     "show": false
-    }
-   },
-   "transformations": [
-    {
-     "id": "organize",
-     "options": {
-      "excludeByName": {
-       "Time": true
-      },
-      "indexByName": {
-       "zone": 0,
-       "cause": 1,
-       "code": 2,
-       "api": 3,
-       "Value #A": 4
-      },
-      "renameByName": {
-       "zone": "Où",
-       "cause": "Cause",
-       "code": "Code HTTP",
-       "api": "API",
-       "Value #A": "Nombre",
-       "Value": "Nombre"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 32,
-   "type": "text",
-   "title": "Que faire selon la cause ?",
-   "gridPos": {
-    "w": 9,
-    "h": 10,
-    "x": 15,
-    "y": 45
-   },
-   "options": {
-    "mode": "markdown",
-    "content": "| Cause | Premier réflexe |\n|---|---|\n| **3 Aucun backend sain** | Section 4, colonne *État* |\n| **3 Connexion impossible** | Port, NetworkPolicy, pod arrêté |\n| **3 TLS en échec** | Certificat, CA ou SNI du backend ; lire `response_code_details` |\n| **3 Timeout de réponse** | Backend trop lent, ou timeout de route trop court |\n| **3 Connexion coupée** | Pod redémarré, keep-alive du backend trop court |\n| **3 Circuit breaker ouvert** | Trop de requêtes en parallèle vers ce cluster |\n| **2 Aucune route** | Host, path ou méthode absents de la configuration |\n| **2 Token refusé (JWT)** | Section 5 : expiré, absent ou mauvais émetteur |\n| **2 Droits refusés (RBAC)** | Section 5 : nom de la règle |\n| **4 Erreur du backend** | Logs applicatifs de l'API |\n"
-   },
-   "transparent": false
-  },
-  {
-   "id": 33,
-   "type": "table",
-   "title": "Toutes les APIs : laquelle souffre ?  (non filtré, cliquer pour zoomer)",
-   "description": "Issu des métriques, donc rapide. Les refus faits par la Gateway avant tout backend (401, 403, sans route) peuvent ne pas y figurer : voir les causes.",
+   "title": "Les APIs, de la plus touchée à la moins touchée",
+   "description": "Comparer avec « hier » dit si le problème est nouveau ou habituel. Regarder aussi « Requêtes » : 33 % de 3 requêtes, ce n'est qu'une erreur. Les refus faits par la Gateway avant tout backend peuvent ne pas y figurer.",
    "datasource": {
     "type": "prometheus",
     "uid": "${ds_prom}"
@@ -3279,7 +1237,7 @@
       "type": "prometheus",
       "uid": "${ds_prom}"
      },
-     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range]))",
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__range])) / (sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range])) > 0)",
      "refId": "A",
      "legendFormat": "",
      "instant": true,
@@ -3292,7 +1250,7 @@
       "type": "prometheus",
       "uid": "${ds_prom}"
      },
-     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__range]))",
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__range] offset 1d)) / (sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range] offset 1d)) > 0)",
      "refId": "B",
      "legendFormat": "",
      "instant": true,
@@ -3305,7 +1263,7 @@
       "type": "prometheus",
       "uid": "${ds_prom}"
      },
-     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"4\"}[$__range]))",
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__range]))",
      "refId": "C",
      "legendFormat": "",
      "instant": true,
@@ -3318,8 +1276,34 @@
       "type": "prometheus",
       "uid": "${ds_prom}"
      },
-     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__range])) / (sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range])) > 0)",
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"4\"}[$__range]))",
      "refId": "D",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "sum by (envoy_cluster_name) (increase(envoy_cluster_upstream_rq_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__range]))",
+     "refId": "E",
+     "legendFormat": "",
+     "instant": true,
+     "range": false,
+     "format": "table",
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "expr": "(max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) == bool 0) + 2 * (max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) > bool 0) * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) == bool 0) + 3 * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) > bool 0) * (min by (envoy_cluster_name) (envoy_cluster_membership_healthy{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) < bool max by (envoy_cluster_name) (envoy_cluster_membership_total{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}))",
+     "refId": "F",
      "legendFormat": "",
      "instant": true,
      "range": false,
@@ -3331,11 +1315,11 @@
     "w": 24,
     "h": 10,
     "x": 0,
-    "y": 55
+    "y": 13
    },
    "fieldConfig": {
     "defaults": {
-     "noValue": "Aucune donnée",
+     "noValue": "-",
      "custom": {
       "align": "auto",
       "filterable": true,
@@ -3356,7 +1340,7 @@
         "value": [
          {
           "title": "Zoomer sur cette API",
-          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${ds_loki:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-api=${__value.raw}&${__url_time_range}",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-api=${__value.raw}&${__url_time_range}",
           "targetBlank": false
          }
         ]
@@ -3375,7 +1359,7 @@
        },
        {
         "id": "decimals",
-        "value": 2
+        "value": 1
        },
        {
         "id": "thresholds",
@@ -3402,6 +1386,66 @@
         "value": {
          "type": "color-background",
          "mode": "basic"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "% de 5xx hier, même heure"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Backends"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "0": {
+            "text": "OK",
+            "color": "green",
+            "index": 0
+           },
+           "1": {
+            "text": "Liste vide : aucun endpoint reçu",
+            "color": "red",
+            "index": 1
+           },
+           "2": {
+            "text": "Endpoints reçus, tous KO",
+            "color": "red",
+            "index": 2
+           },
+           "3": {
+            "text": "Une partie des backends KO",
+            "color": "orange",
+            "index": 3
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
         }
        }
       ]
@@ -3527,37 +1571,1749 @@
       },
       "indexByName": {
        "envoy_cluster_name": 0,
-       "Value #D": 1,
+       "Value #A": 1,
        "Value #B": 2,
        "Value #C": 3,
-       "Value #A": 4
+       "Value #D": 4,
+       "Value #E": 5,
+       "Value #F": 6
       },
       "renameByName": {
        "envoy_cluster_name": "API (cluster)",
-       "Value #D": "% de 5xx",
-       "Value #B": "5xx",
-       "Value #C": "4xx",
-       "Value #A": "Requêtes"
+       "Value #A": "% de 5xx",
+       "Value #B": "% de 5xx hier, même heure",
+       "Value #C": "5xx",
+       "Value #D": "4xx",
+       "Value #E": "Requêtes",
+       "Value #F": "Backends"
       }
      }
     }
    ]
   },
   {
-   "id": 57,
+   "id": 39,
    "type": "row",
-   "title": "4 · UPSTREAM : LES BACKENDS  (API : $api)",
+   "title": "3 · LES PANNES (5xx) : où ça casse, et qui doit agir ?  (API : $api)",
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 65,
+    "y": 23,
     "w": 24,
     "h": 1
    },
    "panels": []
   },
   {
-   "id": 34,
+   "id": 11,
+   "type": "timeseries",
+   "title": "Pannes par endroit",
+   "description": "5xx et réponses coupées en cours de route. Les clients partis d'eux-mêmes ne sont pas comptés.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (zone) (count_over_time({k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | famille=~`5xx|coupure` | zone=~`[2-4]` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{zone}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 8,
+    "x": 0,
+    "y": 24
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 0,
+      "fillOpacity": 85,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucune panne",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "1"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "1 · Client → Gateway"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "2"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "2 · Dans la Gateway"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "3"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "3 · Gateway → Backend"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "4"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       },
+       {
+        "id": "displayName",
+        "value": "4 · Backend"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "Que s'est-il passé, et quoi faire ?",
+   "description": "Cliquer sur une API pour filtrer les logs dessus.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(50, sum by (zone, cause, code, api, action) (count_over_time({k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | famille=~`5xx|coupure` | zone=~`[2-4]` | label_format action=`{{.cause}}` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 9,
+    "x": 0,
+    "y": 32
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Aucune panne",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Où"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "1": {
+            "text": "1 · Client → Gateway",
+            "color": "#338ced",
+            "index": 0
+           },
+           "2": {
+            "text": "2 · Dans la Gateway",
+            "color": "#e76624",
+            "index": 1
+           },
+           "3": {
+            "text": "3 · Gateway → Backend",
+            "color": "#00a888",
+            "index": 2
+           },
+           "4": {
+            "text": "4 · Backend",
+            "color": "#d28e05",
+            "index": 3
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "custom.width",
+        "value": 190
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Ce qui s'est passé"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "2 Code HTTP introuvable dans le log": {
+            "text": "Code HTTP introuvable dans le log",
+            "index": 0
+           },
+           "1 Client parti avant la fin": {
+            "text": "Client parti avant la fin",
+            "index": 1
+           },
+           "2 Aucune route": {
+            "text": "Aucune route",
+            "index": 2
+           },
+           "2 Cluster introuvable": {
+            "text": "Cluster introuvable",
+            "index": 3
+           },
+           "2 Identifiants absents (Basic auth)": {
+            "text": "Identifiants absents (Basic auth)",
+            "index": 4
+           },
+           "2 Identifiants refusés (Basic auth)": {
+            "text": "Identifiants refusés (Basic auth)",
+            "index": 5
+           },
+           "2 Clé API refusée": {
+            "text": "Clé API refusée",
+            "index": 6
+           },
+           "2 Token absent (JWT)": {
+            "text": "Token absent (JWT)",
+            "index": 7
+           },
+           "2 Token expiré (JWT)": {
+            "text": "Token expiré (JWT)",
+            "index": 8
+           },
+           "2 Token refusé (JWT)": {
+            "text": "Token refusé (JWT)",
+            "index": 9
+           },
+           "2 Droits refusés (RBAC)": {
+            "text": "Droits refusés (RBAC)",
+            "index": 10
+           },
+           "2 Refus autorisation externe": {
+            "text": "Refus autorisation externe",
+            "index": 11
+           },
+           "2 Quota dépassé (rate limit)": {
+            "text": "Quota dépassé (rate limit)",
+            "index": 12
+           },
+           "3 Aucun backend sain": {
+            "text": "Aucun backend sain",
+            "index": 13
+           },
+           "3 Circuit breaker ouvert": {
+            "text": "Circuit breaker ouvert",
+            "index": 14
+           },
+           "3 TLS en échec vers le backend": {
+            "text": "TLS en échec vers le backend",
+            "index": 15
+           },
+           "3 Connexion trop longue": {
+            "text": "Connexion trop longue",
+            "index": 16
+           },
+           "3 Connexion impossible": {
+            "text": "Connexion impossible",
+            "index": 17
+           },
+           "3 Timeout de réponse": {
+            "text": "Timeout de réponse",
+            "index": 18
+           },
+           "3 Connexion coupée": {
+            "text": "Connexion coupée",
+            "index": 19
+           },
+           "3 DNS en échec": {
+            "text": "DNS en échec",
+            "index": 20
+           },
+           "3 Erreur de protocole backend": {
+            "text": "Erreur de protocole backend",
+            "index": 21
+           },
+           "3 Retries épuisés": {
+            "text": "Retries épuisés",
+            "index": 22
+           },
+           "1 Requête invalide ou inactive": {
+            "text": "Requête invalide ou inactive",
+            "index": 23
+           },
+           "2 Envoy surchargé": {
+            "text": "Envoy surchargé",
+            "index": 24
+           },
+           "2 Autre refus Gateway": {
+            "text": "Autre refus Gateway",
+            "index": 25
+           },
+           "4 Erreur renvoyée par le backend": {
+            "text": "Erreur renvoyée par le backend",
+            "index": 26
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.width",
+        "value": 270
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "API"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Filtrer sur cette API",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-service=${__value.raw}&var-consumer=${consumer}&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Qui agit, et comment"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "4 Erreur renvoyée par le backend": {
+            "text": "Équipe API : le réseau va bien, lire les logs de l'application",
+            "index": 0
+           },
+           "3 Aucun backend sain": {
+            "text": "Section 6 : voir l'état du cluster et suivre le guide",
+            "index": 1
+           },
+           "3 Connexion impossible": {
+            "text": "Équipe API ou réseau : pod arrêté, mauvais port, NetworkPolicy",
+            "index": 2
+           },
+           "3 Connexion trop longue": {
+            "text": "Réseau : NetworkPolicy ou pare-feu entre Gateway et backend",
+            "index": 3
+           },
+           "3 TLS en échec vers le backend": {
+            "text": "Gateway et équipe API : certificat, CA ou SNI du backend",
+            "index": 4
+           },
+           "3 Timeout de réponse": {
+            "text": "Équipe API : traitement trop lent. Sinon, timeout de route trop court",
+            "index": 5
+           },
+           "3 Connexion coupée": {
+            "text": "Équipe API : pod redémarré, ou keep-alive du backend trop court",
+            "index": 6
+           },
+           "3 Circuit breaker ouvert": {
+            "text": "Équipe API : trop de requêtes en parallèle, limite du cluster atteinte",
+            "index": 7
+           },
+           "3 DNS en échec": {
+            "text": "Gateway : nom du backend introuvable",
+            "index": 8
+           },
+           "3 Erreur de protocole backend": {
+            "text": "Gateway et équipe API : HTTP/1 ou HTTP/2 mal configuré",
+            "index": 9
+           },
+           "3 Retries épuisés": {
+            "text": "Équipe API : plusieurs tentatives ont toutes échoué",
+            "index": 10
+           },
+           "2 Cluster introuvable": {
+            "text": "Gateway : la route pointe vers un cluster qui n'existe pas",
+            "index": 11
+           },
+           "2 Envoy surchargé": {
+            "text": "Gateway : manque de ressources, voir section 9",
+            "index": 12
+           },
+           "2 Autre refus Gateway": {
+            "text": "Gateway : lire le détail Envoy dans les logs",
+            "index": 13
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "custom.width",
+        "value": 200
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Code HTTP"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 100
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "Value #A": 0,
+       "code": 1,
+       "api": 2,
+       "zone": 3,
+       "cause": 4,
+       "action": 5
+      },
+      "renameByName": {
+       "Value #A": "Nombre",
+       "code": "Code HTTP",
+       "api": "API",
+       "zone": "Où",
+       "cause": "Ce qui s'est passé",
+       "action": "Qui agit, et comment",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "type": "row",
+   "title": "4 · LES APPELS EN ERREUR, UN PAR UN  (API : $api, traces : ${ds_tempo:text})",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 14,
+   "type": "table",
+   "title": "Quel appel échoue, vers quelle API, et pourquoi ?",
+   "description": "Cliquer sur une URL ouvre le trajet complet en plein écran (Échap pour revenir). « Traces à afficher », en haut, bascule entre pannes 5xx, refus 4xx et appels lents. « Appelant » est la dernière machine avant Envoy : souvent un load balancer.",
+   "datasource": {
+    "type": "tempo",
+    "uid": "${ds_tempo}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "tempo",
+      "uid": "${ds_tempo}"
+     },
+     "queryType": "traceql",
+     "query": "{ span.component = \"proxy\" && span.http.url =~ \".+\" && ($traces) && span.upstream_cluster =~ \".*$api.*\" } | select(span.http.status_code, span.http.method, span.http.url, span.upstream_cluster, span.response_flags, span.peer.address)",
+     "limit": 50,
+     "tableType": "spans",
+     "filters": [],
+     "refId": "A"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 11,
+    "x": 0,
+    "y": 42
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Aucun appel de ce type sur la période",
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "URL visée"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Voir le trajet complet",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&${api:queryparam}&${traces:queryparam}&var-trace=${__data.fields.traceIdHidden}&viewPanel=13&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       },
+       {
+        "id": "custom.width",
+        "value": 430
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Pourquoi"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "-": {
+            "text": "Réponse du backend (si 4xx : backend ou Gateway)",
+            "index": 0
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UH(,.*)?$/",
+           "result": {
+            "text": "Aucun backend sain → section 6",
+            "index": 1
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UF(,.*)?$/",
+           "result": {
+            "text": "Connexion au backend impossible → port, NetworkPolicy, TLS",
+            "index": 2
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UC(,.*)?$/",
+           "result": {
+            "text": "Connexion coupée par le backend → pod redémarré ?",
+            "index": 3
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UR(,.*)?$/",
+           "result": {
+            "text": "Flux coupé par le backend",
+            "index": 4
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UT(,.*)?$/",
+           "result": {
+            "text": "Backend trop lent (timeout)",
+            "index": 5
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UO(,.*)?$/",
+           "result": {
+            "text": "Circuit breaker ouvert",
+            "index": 6
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?NR(,.*)?$/",
+           "result": {
+            "text": "Aucune route → URL ou configuration",
+            "index": 7
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?NC(,.*)?$/",
+           "result": {
+            "text": "Cluster introuvable → configuration",
+            "index": 8
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UAEX(,.*)?$/",
+           "result": {
+            "text": "Refus autorisation externe",
+            "index": 9
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?RL(,.*)?$/",
+           "result": {
+            "text": "Quota dépassé",
+            "index": 10
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?DC(,.*)?$/",
+           "result": {
+            "text": "Client parti avant la fin",
+            "index": 11
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UMSDR(,.*)?$/",
+           "result": {
+            "text": "Durée maximale dépassée",
+            "index": 12
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?UPE(,.*)?$/",
+           "result": {
+            "text": "Erreur de protocole backend",
+            "index": 13
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?SI(,.*)?$/",
+           "result": {
+            "text": "Flux inactif trop longtemps",
+            "index": 14
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?LR(,.*)?$/",
+           "result": {
+            "text": "Connexion coupée par la Gateway",
+            "index": 15
+           }
+          }
+         },
+         {
+          "type": "regex",
+          "options": {
+           "pattern": "/^(.*,)?URX(,.*)?$/",
+           "result": {
+            "text": "Tentatives épuisées",
+            "index": 16
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.width",
+        "value": 330
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Code HTTP"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Méthode"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 85
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Heure"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Heure",
+      "desc": true
+     }
+    ]
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Trace Service": true,
+       "Trace Name": true,
+       "Service": true,
+       "Name": true,
+       "traceService": true,
+       "traceName": true,
+       "component": true,
+       "status": true,
+       "error": true,
+       "nestedSetParent": true,
+       "nestedSetLeft": true,
+       "nestedSetRight": true,
+       "kind": true
+      },
+      "indexByName": {
+       "time": 0,
+       "Start time": 1,
+       "http.status_code": 2,
+       "http.method": 3,
+       "http.url": 4,
+       "upstream_cluster": 5,
+       "response_flags": 6,
+       "duration": 7,
+       "Duration": 8,
+       "peer.address": 9,
+       "spanID": 10,
+       "Span ID": 11
+      },
+      "renameByName": {
+       "time": "Heure",
+       "Start time": "Heure",
+       "http.status_code": "Code HTTP",
+       "http.method": "Méthode",
+       "http.url": "URL visée",
+       "upstream_cluster": "API (upstream cluster)",
+       "response_flags": "Pourquoi",
+       "duration": "Durée",
+       "Duration": "Durée",
+       "peer.address": "Appelant (IP)",
+       "spanID": "Span",
+       "Span ID": "Span"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "type": "table",
+   "title": "Quel pod a été appelé ?  (depuis les logs)",
+   "description": "Une seule IP en tête : un pod est malade, le redémarrer peut suffire. Toutes les IP à égalité : c'est l'API entière.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(30, sum by (upstream_host, api) (count_over_time({k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | zone=~`3|4` | famille=~`5xx|coupure` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 9,
+    "h": 9,
+    "x": 0,
+    "y": 53
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Aucune panne",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#eb6263"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "Value #A": 0,
+       "upstream_host": 1,
+       "api": 2
+      },
+      "renameByName": {
+       "Value #A": "Nombre",
+       "upstream_host": "Pod (IP:port)",
+       "api": "API",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "type": "table",
+   "title": "Le vrai coupable : quel service a échoué derrière la Gateway ?",
+   "description": "Une API peut échouer à cause d'un autre service qu'elle appelle : ce tableau le nomme. Vide si les APIs n'envoient pas leurs propres traces à Tempo.",
+   "datasource": {
+    "type": "tempo",
+    "uid": "${ds_tempo}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "tempo",
+      "uid": "${ds_tempo}"
+     },
+     "queryType": "traceql",
+     "query": "({ span.component = \"proxy\" && status = error && span.upstream_cluster =~ \".*$api.*\" } >> { status = error && kind = server }) | select(resource.service.name, name, statusMessage)",
+     "limit": 50,
+     "tableType": "spans",
+     "filters": [],
+     "refId": "A"
+    }
+   ],
+   "gridPos": {
+    "w": 15,
+    "h": 9,
+    "x": 9,
+    "y": 53
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Aucune erreur remontée par les services derrière la Gateway",
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Service en erreur"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Voir le trajet complet",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&${api:queryparam}&${traces:queryparam}&var-trace=${__data.fields.traceIdHidden}&viewPanel=13&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Heure"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Heure",
+      "desc": true
+     }
+    ]
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Trace Service": true,
+       "Trace Name": true,
+       "Service": true,
+       "traceService": true,
+       "traceName": true,
+       "component": true,
+       "status": true,
+       "error": true,
+       "nestedSetParent": true,
+       "nestedSetLeft": true,
+       "nestedSetRight": true,
+       "kind": true
+      },
+      "indexByName": {
+       "time": 0,
+       "Start time": 1,
+       "service.name": 2,
+       "name": 3,
+       "Name": 4,
+       "statusMessage": 5,
+       "duration": 6,
+       "Duration": 7,
+       "spanID": 8,
+       "Span ID": 9
+      },
+      "renameByName": {
+       "time": "Heure",
+       "Start time": "Heure",
+       "service.name": "Service en erreur",
+       "name": "Opération",
+       "Name": "Opération",
+       "statusMessage": "Message d'erreur",
+       "duration": "Durée",
+       "Duration": "Durée",
+       "spanID": "Span",
+       "Span ID": "Span"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "type": "traces",
+   "title": "Le trajet complet de la requête  (cliquer sur une URL plus haut)",
+   "description": "Chaque barre est une étape. La plus longue montre où le temps est passé, une étape en rouge montre où ça a échoué.",
+   "datasource": {
+    "type": "tempo",
+    "uid": "${ds_tempo}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "tempo",
+      "uid": "${ds_tempo}"
+     },
+     "queryType": "traceql",
+     "query": "${trace}",
+     "limit": 20,
+     "tableType": "traces",
+     "filters": [],
+     "refId": "A"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 14,
+    "x": 0,
+    "y": 62
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 41,
+   "type": "row",
+   "title": "5 · LES REFUS (4xx) : qui est refusé, par qui et pourquoi ?  (API : $api)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 76,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 17,
+   "type": "timeseries",
+   "title": "Refus par code et par raison",
+   "description": "Chiffre devant la raison : 2 = refusé par la Gateway, 4 = refusé par l'API elle-même.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "sum by (code, cause) (count_over_time({k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | famille=`4xx` [$__interval]))",
+     "refId": "A",
+     "legendFormat": "{{code}} · {{cause}}",
+     "queryType": "range",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 8,
+    "x": 0,
+    "y": 77
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 0,
+      "fillOpacity": 85,
+      "showPoints": "never",
+      "spanNulls": false,
+      "barAlignment": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "noValue": "Aucun refus",
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ],
+     "sortBy": "Total",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "interval": "30s"
+  },
+  {
+   "id": 18,
+   "type": "table",
+   "title": "Qui est refusé, et quoi faire ?",
+   "description": "Tous les 4xx. Cliquer sur un consumer pour ne voir que ses appels.",
+   "datasource": {
+    "type": "loki",
+    "uid": "${ds_loki}"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "loki",
+      "uid": "${ds_loki}"
+     },
+     "expr": "topk(100, sum by (code, zone, cause, api, consumer, origine, response_code_details, action) (count_over_time({k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | famille=`4xx` | label_format action=`{{if eq .zone \"4\"}}4 {{.code}}{{else}}{{.cause}}{{end}}`, origine=`{{if eq .consumer \"(non identifié)\"}}{{trunc 40 .user_agent}}{{end}}` [$__range])))",
+     "refId": "A",
+     "legendFormat": "",
+     "queryType": "instant",
+     "editorMode": "code"
+    }
+   ],
+   "gridPos": {
+    "w": 24,
+    "h": 11,
+    "x": 0,
+    "y": 85
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "Aucun refus",
+     "custom": {
+      "align": "auto",
+      "filterable": true,
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Refusé par"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "1": {
+            "text": "Requête invalide",
+            "color": "#338ced"
+           },
+           "2": {
+            "text": "La Gateway",
+            "color": "#e76624"
+           },
+           "4": {
+            "text": "L'API",
+            "color": "#d28e05"
+           },
+           "3": {
+            "text": "Réseau",
+            "color": "#00a888"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "custom.width",
+        "value": 130
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Ce qui s'est passé"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "2 Code HTTP introuvable dans le log": {
+            "text": "Code HTTP introuvable dans le log",
+            "index": 0
+           },
+           "1 Client parti avant la fin": {
+            "text": "Client parti avant la fin",
+            "index": 1
+           },
+           "2 Aucune route": {
+            "text": "Aucune route",
+            "index": 2
+           },
+           "2 Cluster introuvable": {
+            "text": "Cluster introuvable",
+            "index": 3
+           },
+           "2 Identifiants absents (Basic auth)": {
+            "text": "Identifiants absents (Basic auth)",
+            "index": 4
+           },
+           "2 Identifiants refusés (Basic auth)": {
+            "text": "Identifiants refusés (Basic auth)",
+            "index": 5
+           },
+           "2 Clé API refusée": {
+            "text": "Clé API refusée",
+            "index": 6
+           },
+           "2 Token absent (JWT)": {
+            "text": "Token absent (JWT)",
+            "index": 7
+           },
+           "2 Token expiré (JWT)": {
+            "text": "Token expiré (JWT)",
+            "index": 8
+           },
+           "2 Token refusé (JWT)": {
+            "text": "Token refusé (JWT)",
+            "index": 9
+           },
+           "2 Droits refusés (RBAC)": {
+            "text": "Droits refusés (RBAC)",
+            "index": 10
+           },
+           "2 Refus autorisation externe": {
+            "text": "Refus autorisation externe",
+            "index": 11
+           },
+           "2 Quota dépassé (rate limit)": {
+            "text": "Quota dépassé (rate limit)",
+            "index": 12
+           },
+           "3 Aucun backend sain": {
+            "text": "Aucun backend sain",
+            "index": 13
+           },
+           "3 Circuit breaker ouvert": {
+            "text": "Circuit breaker ouvert",
+            "index": 14
+           },
+           "3 TLS en échec vers le backend": {
+            "text": "TLS en échec vers le backend",
+            "index": 15
+           },
+           "3 Connexion trop longue": {
+            "text": "Connexion trop longue",
+            "index": 16
+           },
+           "3 Connexion impossible": {
+            "text": "Connexion impossible",
+            "index": 17
+           },
+           "3 Timeout de réponse": {
+            "text": "Timeout de réponse",
+            "index": 18
+           },
+           "3 Connexion coupée": {
+            "text": "Connexion coupée",
+            "index": 19
+           },
+           "3 DNS en échec": {
+            "text": "DNS en échec",
+            "index": 20
+           },
+           "3 Erreur de protocole backend": {
+            "text": "Erreur de protocole backend",
+            "index": 21
+           },
+           "3 Retries épuisés": {
+            "text": "Retries épuisés",
+            "index": 22
+           },
+           "1 Requête invalide ou inactive": {
+            "text": "Requête invalide ou inactive",
+            "index": 23
+           },
+           "2 Envoy surchargé": {
+            "text": "Envoy surchargé",
+            "index": 24
+           },
+           "2 Autre refus Gateway": {
+            "text": "Autre refus Gateway",
+            "index": 25
+           },
+           "4 Erreur renvoyée par le backend": {
+            "text": "Erreur renvoyée par le backend",
+            "index": 26
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.width",
+        "value": 270
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "API"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Filtrer sur cette API",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-service=${__value.raw}&var-consumer=${consumer}&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Consumer"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Filtrer sur ce consumer",
+          "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-consumer=${__value.raw}&var-service=${service}&${api:queryparam}&${__url_time_range}",
+          "targetBlank": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Qui agit, et comment"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "4 400": {
+            "text": "Consumer : requête refusée par l'API, vérifier paramètres et corps",
+            "index": 0
+           },
+           "4 401": {
+            "text": "Équipe API + consumer : la Gateway a laissé passer, l'API refuse le token ou ne le reçoit pas",
+            "index": 1
+           },
+           "4 403": {
+            "text": "Équipe API : ce consumer n'a pas les droits dans l'application",
+            "index": 2
+           },
+           "4 404": {
+            "text": "Consumer : la ressource demandée n'existe pas dans l'API",
+            "index": 3
+           },
+           "4 405": {
+            "text": "Consumer : mauvaise méthode HTTP",
+            "index": 4
+           },
+           "4 409": {
+            "text": "Consumer : conflit métier, voir avec l'équipe API",
+            "index": 5
+           },
+           "4 415": {
+            "text": "Consumer : mauvais Content-Type",
+            "index": 6
+           },
+           "4 422": {
+            "text": "Consumer : données invalides",
+            "index": 7
+           },
+           "4 429": {
+            "text": "Équipe API : quota de l'application atteint",
+            "index": 8
+           },
+           "2 Aucune route": {
+            "text": "Consumer : mauvaise URL. Si elle est correcte, route absente côté Gateway",
+            "index": 9
+           },
+           "2 Identifiants absents (Basic auth)": {
+            "text": "Consumer : en-tête Authorization manquant. Normal si un 200 suit aussitôt",
+            "index": 10
+           },
+           "2 Identifiants refusés (Basic auth)": {
+            "text": "Consumer : identifiant ou mot de passe incorrect",
+            "index": 11
+           },
+           "2 Clé API refusée": {
+            "text": "Consumer : clé absente, inconnue ou non autorisée",
+            "index": 12
+           },
+           "2 Token absent (JWT)": {
+            "text": "Consumer : en-tête Authorization manquant",
+            "index": 13
+           },
+           "2 Token expiré (JWT)": {
+            "text": "Consumer : renouveler le token",
+            "index": 14
+           },
+           "2 Token refusé (JWT)": {
+            "text": "Consumer : émetteur, audience ou signature incorrects",
+            "index": 15
+           },
+           "2 Droits refusés (RBAC)": {
+            "text": "Gateway : ajouter le droit si l'accès est légitime (règle dans « Détail Envoy »)",
+            "index": 16
+           },
+           "2 Refus autorisation externe": {
+            "text": "Gateway : service d'autorisation externe",
+            "index": 17
+           },
+           "2 Quota dépassé (rate limit)": {
+            "text": "Consumer : trop de requêtes, ou quota à revoir",
+            "index": 18
+           },
+           "2 Autre refus Gateway": {
+            "text": "Gateway : lire « Détail Envoy »",
+            "index": 19
+           },
+           "1 Requête invalide ou inactive": {
+            "text": "Consumer : requête HTTP mal formée",
+            "index": 20
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.width",
+        "value": 430
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Nombre"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "custom.width",
+        "value": 150
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Code HTTP"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Nombre",
+      "desc": true
+     }
+    ],
+    "footer": {
+     "show": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "indexByName": {
+       "Value #A": 0,
+       "code": 1,
+       "consumer": 2,
+       "api": 3,
+       "zone": 4,
+       "cause": 5,
+       "action": 6,
+       "response_code_details": 7,
+       "origine": 8
+      },
+      "renameByName": {
+       "Value #A": "Nombre",
+       "code": "Code HTTP",
+       "consumer": "Consumer",
+       "api": "API",
+       "zone": "Refusé par",
+       "cause": "Ce qui s'est passé",
+       "action": "Qui agit, et comment",
+       "response_code_details": "Détail Envoy",
+       "origine": "User agent si non identifié",
+       "Value": "Nombre"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "type": "row",
+   "title": "6 · BACKENDS, RÉSEAU ET TLS  (API : $api)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 96,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 19,
    "type": "table",
    "title": "État des clusters, les plus malades en premier",
    "description": "Sains / Total = nombre de pods (endpoints) derrière chaque cluster. État = le pire constaté parmi les instances Envoy.",
@@ -3675,7 +3431,7 @@
     "w": 15,
     "h": 13,
     "x": 0,
-    "y": 66
+    "y": 97
    },
    "fieldConfig": {
     "defaults": {
@@ -3850,14 +3606,14 @@
    ]
   },
   {
-   "id": 35,
+   "id": 20,
    "type": "text",
    "title": "503 No Healthy Upstream : trouver le coupable",
    "gridPos": {
     "w": 9,
     "h": 13,
     "x": 15,
-    "y": 66
+    "y": 97
    },
    "options": {
     "mode": "markdown",
@@ -3866,7 +3622,7 @@
    "transparent": false
   },
   {
-   "id": 36,
+   "id": 21,
    "type": "state-timeline",
    "title": "Quand les clusters ont-ils été en panne ?",
    "description": "Seuls les clusters dégradés apparaissent. Un vide = aucun problème.",
@@ -3893,7 +3649,7 @@
     "w": 24,
     "h": 7,
     "x": 0,
-    "y": 79
+    "y": 110
    },
    "fieldConfig": {
     "defaults": {
@@ -3962,7 +3718,7 @@
    }
   },
   {
-   "id": 37,
+   "id": 22,
    "type": "timeseries",
    "title": "Échecs vers les backends, par type",
    "description": "",
@@ -4041,7 +3797,7 @@
     "w": 12,
     "h": 8,
     "x": 0,
-    "y": 86
+    "y": 117
    },
    "fieldConfig": {
     "defaults": {
@@ -4161,222 +3917,7 @@
    "interval": "30s"
   },
   {
-   "id": 38,
-   "type": "timeseries",
-   "title": "Réponses des clusters, par classe HTTP",
-   "description": "Inclut certains 5xx générés par Envoy lui-même (timeout, aucun backend sain). Pour savoir qui a répondu, utiliser la section 3.",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${ds_prom}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "expr": "sum by (envoy_response_code_class) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
-     "refId": "A",
-     "legendFormat": "{{envoy_response_code_class}}xx",
-     "instant": false,
-     "range": true,
-     "format": "time_series",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 12,
-    "y": 86
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "reqps",
-     "min": 0,
-     "custom": {
-      "drawStyle": "line",
-      "lineWidth": 2,
-      "fillOpacity": 0,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "none",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "2xx"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#00a888"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "3xx"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#338ced"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "4xx"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#d28e05"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "5xx"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "mean",
-      "max"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 58,
-   "type": "row",
-   "title": "5 · DOWNSTREAM : CLIENTS, ACCÈS REFUSÉS ET TLS ENTRANT  (API : $api)",
-   "collapsed": false,
-   "gridPos": {
-    "x": 0,
-    "y": 94,
-    "w": 24,
-    "h": 1
-   },
-   "panels": []
-  },
-  {
-   "id": 39,
-   "type": "timeseries",
-   "title": "401, 403, 404 et autres 4xx, par cause",
-   "description": "« 2 » = refusé par la Gateway, « 4 » = refusé par l'API.",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "sum by (code, cause) (count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | famille=`4xx` [$__interval]))",
-     "refId": "A",
-     "legendFormat": "{{code}} · {{cause}}",
-     "queryType": "range",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 12,
-    "h": 8,
-    "x": 0,
-    "y": 95
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "min": 0,
-     "custom": {
-      "drawStyle": "bars",
-      "lineWidth": 0,
-      "fillOpacity": 85,
-      "showPoints": "never",
-      "spanNulls": false,
-      "barAlignment": 0,
-      "stacking": {
-       "mode": "normal",
-       "group": "A"
-      }
-     },
-     "noValue": "Aucune donnée",
-     "color": {
-      "mode": "palette-classic"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "legend": {
-     "displayMode": "table",
-     "placement": "bottom",
-     "showLegend": true,
-     "calcs": [
-      "sum"
-     ],
-     "sortBy": "Total",
-     "sortDesc": true
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   },
-   "interval": "30s"
-  },
-  {
-   "id": 40,
+   "id": 23,
    "type": "timeseries",
    "title": "TLS côté client : handshakes en échec",
    "description": "Non filtré par API. Ces échecs arrivent avant HTTP : ils n'apparaissent PAS dans les logs de requêtes, seulement ici.",
@@ -4455,7 +3996,7 @@
     "w": 12,
     "h": 8,
     "x": 12,
-    "y": 95
+    "y": 117
    },
    "fieldConfig": {
     "defaults": {
@@ -4575,298 +4116,20 @@
    "interval": "30s"
   },
   {
-   "id": 41,
-   "type": "table",
-   "title": "Qui est refusé, et pour quelle raison exacte ?",
-   "description": "via_upstream = c'est l'API qui a refusé. jwt_authn_access_denied{...} = token. rbac_access_denied_matched_policy[...] = règle RBAC.",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "topk(50, sum by (code, consumer, api, zone, response_code_details) (count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | code=~`401|403` [$__range])))",
-     "refId": "A",
-     "legendFormat": "",
-     "queryType": "instant",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 24,
-    "h": 9,
-    "x": 0,
-    "y": 103
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "Rien à signaler",
-     "custom": {
-      "align": "auto",
-      "filterable": true,
-      "cellOptions": {
-       "type": "auto"
-      }
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Où"
-      },
-      "properties": [
-       {
-        "id": "mappings",
-        "value": [
-         {
-          "type": "value",
-          "options": {
-           "1": {
-            "text": "1 · Client → Gateway",
-            "color": "#338ced",
-            "index": 0
-           },
-           "2": {
-            "text": "2 · Dans la Gateway",
-            "color": "#e76624",
-            "index": 1
-           },
-           "3": {
-            "text": "3 · Gateway → Backend",
-            "color": "#00a888",
-            "index": 2
-           },
-           "4": {
-            "text": "4 · Backend",
-            "color": "#d28e05",
-            "index": 3
-           }
-          }
-         }
-        ]
-       },
-       {
-        "id": "custom.cellOptions",
-        "value": {
-         "type": "color-text"
-        }
-       },
-       {
-        "id": "custom.width",
-        "value": 190
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Nombre"
-      },
-      "properties": [
-       {
-        "id": "custom.cellOptions",
-        "value": {
-         "type": "gauge",
-         "mode": "basic",
-         "valueDisplayMode": "text"
-        }
-       },
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#e76624"
-        }
-       },
-       {
-        "id": "min",
-        "value": 0
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Code HTTP"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 100
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "showHeader": true,
-    "cellHeight": "sm",
-    "sortBy": [
-     {
-      "displayName": "Nombre",
-      "desc": true
-     }
-    ],
-    "footer": {
-     "show": false
-    }
-   },
-   "transformations": [
-    {
-     "id": "organize",
-     "options": {
-      "excludeByName": {
-       "Time": true
-      },
-      "indexByName": {
-       "code": 0,
-       "zone": 1,
-       "consumer": 2,
-       "api": 3,
-       "response_code_details": 4,
-       "Value #A": 5
-      },
-      "renameByName": {
-       "code": "Code HTTP",
-       "zone": "Où",
-       "consumer": "Consumer",
-       "api": "API",
-       "response_code_details": "Raison donnée par Envoy",
-       "Value #A": "Nombre",
-       "Value": "Nombre"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 59,
+   "id": 43,
    "type": "row",
-   "title": "6 · ENQUÊTE : PODS, CHEMINS ET LOGS  (API : $api)",
+   "title": "7 · ENQUÊTE DANS LES LOGS  (API : $api, source : ${ds_loki:text})",
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 112,
+    "y": 125,
     "w": 24,
     "h": 1
    },
    "panels": []
   },
   {
-   "id": 42,
-   "type": "table",
-   "title": "Un pod backend en particulier ?",
-   "description": "Une seule IP en tête = un pod malade. Toutes les IP = problème global de l'API. IP vide = aucun backend n'a pu être choisi.",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "topk(30, sum by (upstream_host, api, code, cause) (count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | zone=~`3|4` | famille=~`5xx|coupure` [$__range])))",
-     "refId": "A",
-     "legendFormat": "",
-     "queryType": "instant",
-     "editorMode": "code"
-    }
-   ],
-   "gridPos": {
-    "w": 12,
-    "h": 9,
-    "x": 0,
-    "y": 113
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "Rien à signaler",
-     "custom": {
-      "align": "auto",
-      "filterable": true,
-      "cellOptions": {
-       "type": "auto"
-      }
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Nombre"
-      },
-      "properties": [
-       {
-        "id": "custom.cellOptions",
-        "value": {
-         "type": "gauge",
-         "mode": "basic",
-         "valueDisplayMode": "text"
-        }
-       },
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#eb6263"
-        }
-       },
-       {
-        "id": "min",
-        "value": 0
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "showHeader": true,
-    "cellHeight": "sm",
-    "sortBy": [
-     {
-      "displayName": "Nombre",
-      "desc": true
-     }
-    ],
-    "footer": {
-     "show": false
-    }
-   },
-   "transformations": [
-    {
-     "id": "organize",
-     "options": {
-      "excludeByName": {
-       "Time": true
-      },
-      "indexByName": {
-       "upstream_host": 0,
-       "api": 1,
-       "code": 2,
-       "cause": 3,
-       "Value #A": 4
-      },
-      "renameByName": {
-       "upstream_host": "Pod backend (IP:port)",
-       "api": "API",
-       "code": "Code HTTP",
-       "cause": "Cause",
-       "Value #A": "Nombre",
-       "Value": "Nombre"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": 43,
+   "id": 24,
    "type": "table",
    "title": "Quels chemins échouent ?",
    "description": "Les identifiants dans l'URL sont regroupés sous :id.",
@@ -4880,7 +4143,7 @@
       "type": "loki",
       "uid": "${ds_loki}"
      },
-     "expr": "topk(30, sum by (method, chemin, code, cause) (count_over_time({k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | zone!=`0` | label_format chemin=`{{regexReplaceAll \"[?].*\" .path \"\"}}` | label_format chemin=`{{regexReplaceAll \"/([0-9]+|[0-9a-fA-F-]{16,})\" .chemin \"/:id\"}}` [$__range])))",
+     "expr": "topk(30, sum by (method, chemin, code, cause) (count_over_time({k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | zone=~`$zone` | code=~`.*$code.*` | label_format chemin=`{{regexReplaceAll \"[?].*\" .path \"\"}}` | label_format chemin=`{{regexReplaceAll \"/([0-9]+|[0-9a-fA-F-]{16,})\" .chemin \"/:id\"}}` [$__range])))",
      "refId": "A",
      "legendFormat": "",
      "queryType": "instant",
@@ -4888,10 +4151,10 @@
     }
    ],
    "gridPos": {
-    "w": 12,
+    "w": 24,
     "h": 9,
-    "x": 12,
-    "y": 113
+    "x": 0,
+    "y": 126
    },
    "fieldConfig": {
     "defaults": {
@@ -4931,6 +4194,136 @@
         "value": 0
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Ce qui s'est passé"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "2 Code HTTP introuvable dans le log": {
+            "text": "Code HTTP introuvable dans le log",
+            "index": 0
+           },
+           "1 Client parti avant la fin": {
+            "text": "Client parti avant la fin",
+            "index": 1
+           },
+           "2 Aucune route": {
+            "text": "Aucune route",
+            "index": 2
+           },
+           "2 Cluster introuvable": {
+            "text": "Cluster introuvable",
+            "index": 3
+           },
+           "2 Identifiants absents (Basic auth)": {
+            "text": "Identifiants absents (Basic auth)",
+            "index": 4
+           },
+           "2 Identifiants refusés (Basic auth)": {
+            "text": "Identifiants refusés (Basic auth)",
+            "index": 5
+           },
+           "2 Clé API refusée": {
+            "text": "Clé API refusée",
+            "index": 6
+           },
+           "2 Token absent (JWT)": {
+            "text": "Token absent (JWT)",
+            "index": 7
+           },
+           "2 Token expiré (JWT)": {
+            "text": "Token expiré (JWT)",
+            "index": 8
+           },
+           "2 Token refusé (JWT)": {
+            "text": "Token refusé (JWT)",
+            "index": 9
+           },
+           "2 Droits refusés (RBAC)": {
+            "text": "Droits refusés (RBAC)",
+            "index": 10
+           },
+           "2 Refus autorisation externe": {
+            "text": "Refus autorisation externe",
+            "index": 11
+           },
+           "2 Quota dépassé (rate limit)": {
+            "text": "Quota dépassé (rate limit)",
+            "index": 12
+           },
+           "3 Aucun backend sain": {
+            "text": "Aucun backend sain",
+            "index": 13
+           },
+           "3 Circuit breaker ouvert": {
+            "text": "Circuit breaker ouvert",
+            "index": 14
+           },
+           "3 TLS en échec vers le backend": {
+            "text": "TLS en échec vers le backend",
+            "index": 15
+           },
+           "3 Connexion trop longue": {
+            "text": "Connexion trop longue",
+            "index": 16
+           },
+           "3 Connexion impossible": {
+            "text": "Connexion impossible",
+            "index": 17
+           },
+           "3 Timeout de réponse": {
+            "text": "Timeout de réponse",
+            "index": 18
+           },
+           "3 Connexion coupée": {
+            "text": "Connexion coupée",
+            "index": 19
+           },
+           "3 DNS en échec": {
+            "text": "DNS en échec",
+            "index": 20
+           },
+           "3 Erreur de protocole backend": {
+            "text": "Erreur de protocole backend",
+            "index": 21
+           },
+           "3 Retries épuisés": {
+            "text": "Retries épuisés",
+            "index": 22
+           },
+           "1 Requête invalide ou inactive": {
+            "text": "Requête invalide ou inactive",
+            "index": 23
+           },
+           "2 Envoy surchargé": {
+            "text": "Envoy surchargé",
+            "index": 24
+           },
+           "2 Autre refus Gateway": {
+            "text": "Autre refus Gateway",
+            "index": 25
+           },
+           "4 Erreur renvoyée par le backend": {
+            "text": "Erreur renvoyée par le backend",
+            "index": 26
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.width",
+        "value": 270
+       }
+      ]
      }
     ]
    },
@@ -4955,18 +4348,18 @@
        "Time": true
       },
       "indexByName": {
-       "method": 0,
-       "chemin": 1,
-       "code": 2,
-       "cause": 3,
-       "Value #A": 4
+       "Value #A": 0,
+       "method": 1,
+       "chemin": 2,
+       "code": 3,
+       "cause": 4
       },
       "renameByName": {
+       "Value #A": "Nombre",
        "method": "Méthode",
        "chemin": "Chemin",
        "code": "Code HTTP",
-       "cause": "Cause",
-       "Value #A": "Nombre",
+       "cause": "Ce qui s'est passé",
        "Value": "Nombre"
       }
      }
@@ -4974,10 +4367,10 @@
    ]
   },
   {
-   "id": 44,
+   "id": 25,
    "type": "logs",
-   "title": "Logs des requêtes en échec",
-   "description": "Filtrer avec « Endroit » et « Code HTTP » en haut. Cliquer sur une ligne pour voir tous les champs.",
+   "title": "Requêtes en échec",
+   "description": "Cliquer sur une ligne pour voir tous les champs.",
    "datasource": {
     "type": "loki",
     "uid": "${ds_loki}"
@@ -4988,7 +4381,7 @@
       "type": "loki",
       "uid": "${ds_loki}"
      },
-     "expr": "{k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` |~ `(?i)$recherche` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | zone=~`$zone` | code=~`.*$code.*` | line_format `{{.code}}  [{{.cause}}]  {{.method}} {{.path}}  →  api={{.api}}  consumer={{.consumer}}  pod={{or .upstream_host \"-\"}}  tentatives={{or .upstream_attempt_count \"-\"}}  flags={{.response_flags}}  details={{.response_code_details}}`",
+     "expr": "{k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` |~ `(?i)$recherche` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | zone=~`$zone` | code=~`.*$code.*` | line_format `{{.code}}  [{{.cause}}]  {{.method}} {{.path}}  |  service={{.api}}  |  consumer={{.consumer}}  |  pod={{or .upstream_host \"-\"}}  |  tentatives={{or .upstream_attempt_count \"-\"}}  |  details={{.response_code_details}}`",
      "refId": "A",
      "legendFormat": "",
      "queryType": "range",
@@ -4998,9 +4391,9 @@
    ],
    "gridPos": {
     "w": 24,
-    "h": 14,
+    "h": 13,
     "x": 0,
-    "y": 122
+    "y": 135
    },
    "fieldConfig": {
     "defaults": {},
@@ -5018,10 +4411,10 @@
    }
   },
   {
-   "id": 45,
+   "id": 26,
    "type": "logs",
    "title": "Toutes les requêtes, succès compris",
-   "description": "La vue de l'ancien dashboard, avec en plus le pod backend et la durée.",
+   "description": "",
    "datasource": {
     "type": "loki",
     "uid": "${ds_loki}"
@@ -5032,7 +4425,7 @@
       "type": "loki",
       "uid": "${ds_loki}"
      },
-     "expr": "{k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` |~ `(?i)$recherche` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | code=~`.*$code.*` | line_format `{{.method}} | path={{.path}} | code={{.code}} | details={{.response_code_details}} | service={{.api}} | consumer={{.consumer}} | pod={{or .upstream_host \"-\"}} | {{.duration}} ms`",
+     "expr": "{k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` |~ `(?i)$recherche` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | code=~`.*$code.*` | line_format `{{.method}} | path={{.path}} | code={{.code}} | details={{.response_code_details}} | service={{.api}} | consumer={{.consumer}} | {{.duration}} ms`",
      "refId": "A",
      "legendFormat": "",
      "queryType": "range",
@@ -5043,50 +4436,6 @@
    "gridPos": {
     "w": 24,
     "h": 12,
-    "x": 0,
-    "y": 136
-   },
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   },
-   "options": {
-    "showTime": true,
-    "showLabels": false,
-    "showCommonLabels": false,
-    "wrapLogMessage": true,
-    "prettifyLogMessage": false,
-    "enableLogDetails": true,
-    "dedupStrategy": "none",
-    "sortOrder": "Descending"
-   }
-  },
-  {
-   "id": 46,
-   "type": "logs",
-   "title": "Logs système : Envoy et ext_proc",
-   "description": "Sans les requêtes. Filtré par « Container », « Niveau de log » et « Recherche ».",
-   "datasource": {
-    "type": "loki",
-    "uid": "${ds_loki}"
-   },
-   "targets": [
-    {
-     "datasource": {
-      "type": "loki",
-      "uid": "${ds_loki}"
-     },
-     "expr": "{k8s_namespace_name=\"$loki_namespace\", k8s_pod_name=~\"$pod\", k8s_container_name=~\"$container\"} != \"flags\" |~ `(?i)$recherche` | detected_level=~`$niveau`",
-     "refId": "A",
-     "legendFormat": "",
-     "queryType": "range",
-     "editorMode": "code",
-     "maxLines": 200
-    }
-   ],
-   "gridPos": {
-    "w": 24,
-    "h": 10,
     "x": 0,
     "y": 148
    },
@@ -5106,63 +4455,501 @@
    }
   },
   {
-   "id": 60,
+   "id": 44,
    "type": "row",
-   "title": "7 · TECHNIQUE : saturation, latence, configuration",
+   "title": "8 · D'UNE LIGNE DE LOG À SA TRACE  (API : $api)",
    "collapsed": true,
    "gridPos": {
     "x": 0,
-    "y": 158,
+    "y": 160,
     "w": 24,
     "h": 1
    },
    "panels": [
     {
-     "id": 47,
-     "type": "timeseries",
-     "title": "Connexions actives",
-     "description": "",
+     "id": 27,
+     "type": "table",
+     "title": "Étape 1 : choisir une requête en échec",
+     "description": "Cliquer sur le Trace ID ouvre le trajet en plein écran (Échap pour revenir). Sans Trace ID, cliquer sur le Request ID puis regarder l'étape 2.",
      "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
+      "type": "loki",
+      "uid": "${ds_loki}"
      },
      "targets": [
       {
        "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
+        "type": "loki",
+        "uid": "${ds_loki}"
        },
-       "expr": "sum(envoy_http_downstream_cx_active{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"})",
+       "expr": "{k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} |= \"flags\" != `\"/ready\"` !~ `\"(response_)?code\": ?\"?[123]` |~ `(?i)$recherche` ${parse:raw} | label_format vu=`{{if or (eq \"${api:raw}\" \".*\") (contains .api \"${api:raw}\") (contains \"${api:raw}\" .api)}}oui{{end}}` | vu=`oui` | api=~`.*$service.*` | consumer=~`.*$consumer.*` | zone=~`$zone` | code=~`.*$code.*` | label_format trace=`{{or .trace_id .traceid .traceID .traceId}}`, rid=`{{or .request_id .x_request_id .requestId .id}}`",
        "refId": "A",
-       "legendFormat": "Clients → Gateway (downstream)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      },
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "sum(envoy_cluster_upstream_cx_active{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"})",
-       "refId": "B",
-       "legendFormat": "Gateway → backends (upstream)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
+       "legendFormat": "",
+       "queryType": "range",
+       "editorMode": "code",
+       "maxLines": 50
       }
      ],
      "gridPos": {
-      "w": 8,
+      "w": 24,
+      "h": 10,
+      "x": 0,
+      "y": 161
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "Aucune requête en échec",
+       "custom": {
+        "align": "auto",
+        "filterable": true
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Trace ID"
+        },
+        "properties": [
+         {
+          "id": "links",
+          "value": [
+           {
+            "title": "Voir le trajet",
+            "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&${api:queryparam}&var-trace=${__value.raw}&viewPanel=13&${__url_time_range}",
+            "targetBlank": false
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Request ID"
+        },
+        "properties": [
+         {
+          "id": "links",
+          "value": [
+           {
+            "title": "Chercher sa trace",
+            "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&var-requete=${__value.raw}&${api:queryparam}&var-service=${service}&var-consumer=${consumer}&var-code=${code}&${__url_time_range}",
+            "targetBlank": false
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Ce qui s'est passé"
+        },
+        "properties": [
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "value",
+            "options": {
+             "2 Code HTTP introuvable dans le log": {
+              "text": "Code HTTP introuvable dans le log",
+              "index": 0
+             },
+             "1 Client parti avant la fin": {
+              "text": "Client parti avant la fin",
+              "index": 1
+             },
+             "2 Aucune route": {
+              "text": "Aucune route",
+              "index": 2
+             },
+             "2 Cluster introuvable": {
+              "text": "Cluster introuvable",
+              "index": 3
+             },
+             "2 Identifiants absents (Basic auth)": {
+              "text": "Identifiants absents (Basic auth)",
+              "index": 4
+             },
+             "2 Identifiants refusés (Basic auth)": {
+              "text": "Identifiants refusés (Basic auth)",
+              "index": 5
+             },
+             "2 Clé API refusée": {
+              "text": "Clé API refusée",
+              "index": 6
+             },
+             "2 Token absent (JWT)": {
+              "text": "Token absent (JWT)",
+              "index": 7
+             },
+             "2 Token expiré (JWT)": {
+              "text": "Token expiré (JWT)",
+              "index": 8
+             },
+             "2 Token refusé (JWT)": {
+              "text": "Token refusé (JWT)",
+              "index": 9
+             },
+             "2 Droits refusés (RBAC)": {
+              "text": "Droits refusés (RBAC)",
+              "index": 10
+             },
+             "2 Refus autorisation externe": {
+              "text": "Refus autorisation externe",
+              "index": 11
+             },
+             "2 Quota dépassé (rate limit)": {
+              "text": "Quota dépassé (rate limit)",
+              "index": 12
+             },
+             "3 Aucun backend sain": {
+              "text": "Aucun backend sain",
+              "index": 13
+             },
+             "3 Circuit breaker ouvert": {
+              "text": "Circuit breaker ouvert",
+              "index": 14
+             },
+             "3 TLS en échec vers le backend": {
+              "text": "TLS en échec vers le backend",
+              "index": 15
+             },
+             "3 Connexion trop longue": {
+              "text": "Connexion trop longue",
+              "index": 16
+             },
+             "3 Connexion impossible": {
+              "text": "Connexion impossible",
+              "index": 17
+             },
+             "3 Timeout de réponse": {
+              "text": "Timeout de réponse",
+              "index": 18
+             },
+             "3 Connexion coupée": {
+              "text": "Connexion coupée",
+              "index": 19
+             },
+             "3 DNS en échec": {
+              "text": "DNS en échec",
+              "index": 20
+             },
+             "3 Erreur de protocole backend": {
+              "text": "Erreur de protocole backend",
+              "index": 21
+             },
+             "3 Retries épuisés": {
+              "text": "Retries épuisés",
+              "index": 22
+             },
+             "1 Requête invalide ou inactive": {
+              "text": "Requête invalide ou inactive",
+              "index": 23
+             },
+             "2 Envoy surchargé": {
+              "text": "Envoy surchargé",
+              "index": 24
+             },
+             "2 Autre refus Gateway": {
+              "text": "Autre refus Gateway",
+              "index": 25
+             },
+             "4 Erreur renvoyée par le backend": {
+              "text": "Erreur renvoyée par le backend",
+              "index": 26
+             }
+            }
+           }
+          ]
+         },
+         {
+          "id": "custom.width",
+          "value": 270
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Heure"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 170
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Code HTTP"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 90
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "Méthode"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 90
+         }
+        ]
+       }
+      ]
+     },
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "transformations": [
+      {
+       "id": "extractFields",
+       "options": {
+        "source": "labels",
+        "format": "auto",
+        "replace": true,
+        "keepTime": true
+       }
+      },
+      {
+       "id": "filterFieldsByName",
+       "options": {
+        "include": {
+         "names": [
+          "Time",
+          "code",
+          "cause",
+          "method",
+          "path",
+          "api",
+          "consumer",
+          "trace",
+          "rid"
+         ]
+        }
+       }
+      },
+      {
+       "id": "organize",
+       "options": {
+        "excludeByName": {},
+        "indexByName": {
+         "Time": 0,
+         "code": 1,
+         "cause": 2,
+         "method": 3,
+         "path": 4,
+         "api": 5,
+         "consumer": 6,
+         "trace": 7,
+         "rid": 8
+        },
+        "renameByName": {
+         "Time": "Heure",
+         "code": "Code HTTP",
+         "cause": "Ce qui s'est passé",
+         "method": "Méthode",
+         "path": "Chemin",
+         "api": "API",
+         "consumer": "Consumer",
+         "trace": "Trace ID",
+         "rid": "Request ID"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "type": "table",
+     "title": "Étape 2 : trace retrouvée par Request ID",
+     "description": "Utile si les logs ne contiennent pas de Trace ID. Vide tant qu'aucun Request ID n'est choisi.",
+     "datasource": {
+      "type": "tempo",
+      "uid": "${ds_tempo}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "tempo",
+        "uid": "${ds_tempo}"
+       },
+       "queryType": "traceql",
+       "query": "{ span.\"guid:x-request-id\" = \"$requete\" }",
+       "limit": 30,
+       "tableType": "traces",
+       "filters": [],
+       "refId": "A",
+       "maxLines": 50
+      }
+     ],
+     "gridPos": {
+      "w": 24,
       "h": 8,
       "x": 0,
-      "y": 159
+      "y": 171
      },
      "fieldConfig": {
       "defaults": {
-       "unit": "short",
+       "noValue": "Aucune trace pour ce Request ID",
+       "custom": {
+        "align": "auto",
+        "filterable": true
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byRegexp",
+         "options": "/^(traceID|Trace ID)$/"
+        },
+        "properties": [
+         {
+          "id": "links",
+          "value": [
+           {
+            "title": "Voir le trajet",
+            "url": "/d/envoy-gw-cockpit?${ds_prom:queryparam}&${namespace:queryparam}&${pod:queryparam}&${api:queryparam}&var-trace=${__value.raw}&viewPanel=13&${__url_time_range}",
+            "targetBlank": false
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     }
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "type": "row",
+   "title": "9 · PODS ENVOY : charge, mémoire, latence",
+   "collapsed": true,
+   "gridPos": {
+    "x": 0,
+    "y": 161,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "id": 29,
+     "type": "stat",
+     "title": "Dernier redémarrage",
+     "description": "Temps écoulé depuis le redémarrage le plus récent.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "min(envoy_server_uptime{namespace=\"$namespace\", pod=~\"$pod\"})",
+       "refId": "A",
+       "legendFormat": "",
+       "instant": true,
+       "range": false,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 4,
+      "h": 7,
+      "x": 0,
+      "y": 162
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "s",
+       "noValue": "N/A",
+       "color": {
+        "mode": "thresholds"
+       },
+       "thresholds": {
+        "mode": "absolute",
+        "steps": [
+         {
+          "color": "orange",
+          "value": null
+         },
+         {
+          "color": "green",
+          "value": 3600
+         }
+        ]
+       },
+       "mappings": []
+      },
+      "overrides": []
+     },
+     "options": {
+      "reduceOptions": {
+       "calcs": [
+        "lastNotNull"
+       ],
+       "fields": "",
+       "values": false
+      },
+      "colorMode": "value",
+      "graphMode": "none",
+      "textMode": "auto",
+      "justifyMode": "center",
+      "orientation": "auto"
+     }
+    },
+    {
+     "id": 30,
+     "type": "timeseries",
+     "title": "Débit par pod",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum by (pod) (rate(envoy_http_downstream_rq_total{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
+       "refId": "A",
+       "legendFormat": "{{pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 10,
+      "h": 7,
+      "x": 4,
+      "y": 162
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "reqps",
        "min": 0,
        "custom": {
         "drawStyle": "line",
@@ -5181,38 +4968,7 @@
         "mode": "palette-classic"
        }
       },
-      "overrides": [
-       {
-        "matcher": {
-         "id": "byName",
-         "options": "Clients → Gateway (downstream)"
-        },
-        "properties": [
-         {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "#338ced"
-          }
-         }
-        ]
-       },
-       {
-        "matcher": {
-         "id": "byName",
-         "options": "Gateway → backends (upstream)"
-        },
-        "properties": [
-         {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "#00a888"
-          }
-         }
-        ]
-       }
-      ]
+      "overrides": []
      },
      "options": {
       "legend": {
@@ -5234,9 +4990,9 @@
      "interval": "30s"
     },
     {
-     "id": 48,
+     "id": 31,
      "type": "timeseries",
-     "title": "Requêtes en cours et en attente",
+     "title": "Connexions clients par pod",
      "description": "",
      "datasource": {
       "type": "prometheus",
@@ -5248,22 +5004,9 @@
         "type": "prometheus",
         "uid": "${ds_prom}"
        },
-       "expr": "sum(envoy_cluster_upstream_rq_active{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"})",
+       "expr": "sum by (pod) (envoy_http_downstream_cx_active{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\"})",
        "refId": "A",
-       "legendFormat": "En cours",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      },
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "sum(envoy_cluster_upstream_rq_pending_active{envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"})",
-       "refId": "B",
-       "legendFormat": "En attente d'une connexion",
+       "legendFormat": "{{pod}}",
        "instant": false,
        "range": true,
        "format": "time_series",
@@ -5271,139 +5014,10 @@
       }
      ],
      "gridPos": {
-      "w": 8,
-      "h": 8,
-      "x": 8,
-      "y": 159
-     },
-     "fieldConfig": {
-      "defaults": {
-       "unit": "short",
-       "min": 0,
-       "custom": {
-        "drawStyle": "line",
-        "lineWidth": 2,
-        "fillOpacity": 0,
-        "showPoints": "never",
-        "spanNulls": false,
-        "barAlignment": 0,
-        "stacking": {
-         "mode": "none",
-         "group": "A"
-        }
-       },
-       "noValue": "Aucune donnée",
-       "color": {
-        "mode": "palette-classic"
-       }
-      },
-      "overrides": [
-       {
-        "matcher": {
-         "id": "byName",
-         "options": "En cours"
-        },
-        "properties": [
-         {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "#338ced"
-          }
-         }
-        ]
-       },
-       {
-        "matcher": {
-         "id": "byName",
-         "options": "En attente d'une connexion"
-        },
-        "properties": [
-         {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "#e76624"
-          }
-         }
-        ]
-       }
-      ]
-     },
-     "options": {
-      "legend": {
-       "displayMode": "table",
-       "placement": "bottom",
-       "showLegend": true,
-       "calcs": [
-        "mean",
-        "max"
-       ],
-       "sortBy": "Total",
-       "sortDesc": true
-      },
-      "tooltip": {
-       "mode": "multi",
-       "sort": "desc"
-      }
-     },
-     "interval": "30s"
-    },
-    {
-     "id": 49,
-     "type": "timeseries",
-     "title": "Circuit breakers ouverts",
-     "description": "",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
-     },
-     "targets": [
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "max by (envoy_cluster_name) (envoy_cluster_circuit_breakers_default_rq_open{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) > 0",
-       "refId": "A",
-       "legendFormat": "{{envoy_cluster_name}} (requêtes)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      },
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "max by (envoy_cluster_name) (envoy_cluster_circuit_breakers_default_cx_open{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) > 0",
-       "refId": "B",
-       "legendFormat": "{{envoy_cluster_name}} (connexions)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      },
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "max by (envoy_cluster_name) (envoy_cluster_circuit_breakers_default_rq_pending_open{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"}) > 0",
-       "refId": "C",
-       "legendFormat": "{{envoy_cluster_name}} (attente)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      }
-     ],
-     "gridPos": {
-      "w": 8,
-      "h": 8,
-      "x": 16,
-      "y": 159
+      "w": 10,
+      "h": 7,
+      "x": 14,
+      "y": 162
      },
      "fieldConfig": {
       "defaults": {
@@ -5430,10 +5044,13 @@
      },
      "options": {
       "legend": {
-       "displayMode": "list",
+       "displayMode": "table",
        "placement": "bottom",
        "showLegend": true,
-       "calcs": [],
+       "calcs": [
+        "mean",
+        "max"
+       ],
        "sortBy": "Total",
        "sortDesc": true
       },
@@ -5445,10 +5062,154 @@
      "interval": "30s"
     },
     {
-     "id": 50,
+     "id": 32,
+     "type": "timeseries",
+     "title": "Erreurs 5xx par pod",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum by (pod) (rate(envoy_http_downstream_rq_xx{envoy_http_conn_manager_prefix!~\"admin\", namespace=\"$namespace\", pod=~\"$pod\", envoy_response_code_class=\"5\"}[$__rate_interval]))",
+       "refId": "A",
+       "legendFormat": "{{pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 12,
+      "h": 8,
+      "x": 0,
+      "y": 169
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "reqps",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "mean",
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 33,
+     "type": "timeseries",
+     "title": "Mémoire Envoy par pod",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${ds_prom}"
+     },
+     "targets": [
+      {
+       "datasource": {
+        "type": "prometheus",
+        "uid": "${ds_prom}"
+       },
+       "expr": "sum by (pod) (envoy_server_memory_allocated{namespace=\"$namespace\", pod=~\"$pod\"})",
+       "refId": "A",
+       "legendFormat": "{{pod}}",
+       "instant": false,
+       "range": true,
+       "format": "time_series",
+       "editorMode": "code"
+      }
+     ],
+     "gridPos": {
+      "w": 12,
+      "h": 8,
+      "x": 12,
+      "y": 169
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "bytes",
+       "min": 0,
+       "custom": {
+        "drawStyle": "line",
+        "lineWidth": 2,
+        "fillOpacity": 0,
+        "showPoints": "never",
+        "spanNulls": false,
+        "barAlignment": 0,
+        "stacking": {
+         "mode": "none",
+         "group": "A"
+        }
+       },
+       "noValue": "Aucune donnée",
+       "color": {
+        "mode": "palette-classic"
+       }
+      },
+      "overrides": []
+     },
+     "options": {
+      "legend": {
+       "displayMode": "table",
+       "placement": "bottom",
+       "showLegend": true,
+       "calcs": [
+        "mean",
+        "max"
+       ],
+       "sortBy": "Total",
+       "sortDesc": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "desc"
+      }
+     },
+     "interval": "30s"
+    },
+    {
+     "id": 34,
      "type": "timeseries",
      "title": "Latence p95 : totale et backend seul",
-     "description": "L'écart entre les deux est le temps passé dans la Gateway et sur le réseau client.",
+     "description": "Si les deux montent ensemble, c'est le backend qui ralentit. Si seule la totale monte, c'est la Gateway ou le réseau client.",
      "datasource": {
       "type": "prometheus",
       "uid": "${ds_prom}"
@@ -5482,10 +5243,10 @@
       }
      ],
      "gridPos": {
-      "w": 8,
+      "w": 12,
       "h": 8,
       "x": 0,
-      "y": 167
+      "y": 177
      },
      "fieldConfig": {
       "defaults": {
@@ -5561,10 +5322,10 @@
      "interval": "30s"
     },
     {
-     "id": 51,
+     "id": 35,
      "type": "timeseries",
-     "title": "Configuration refusée par Envoy",
-     "description": "",
+     "title": "Requêtes en attente d'une connexion au backend",
+     "description": "Doit rester proche de zéro. Sinon, les backends ne suivent plus.",
      "datasource": {
       "type": "prometheus",
       "uid": "${ds_prom}"
@@ -5575,35 +5336,9 @@
         "type": "prometheus",
         "uid": "${ds_prom}"
        },
-       "expr": "sum(increase(envoy_cluster_manager_cds_update_rejected{namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
+       "expr": "sum(envoy_cluster_upstream_rq_pending_active{envoy_cluster_name=~\".*$api.*\", envoy_cluster_name!~\"${internes:raw}\", namespace=\"$namespace\", pod=~\"$pod\"})",
        "refId": "A",
-       "legendFormat": "Clusters (CDS)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      },
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "sum(increase(envoy_listener_manager_lds_update_rejected{namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
-       "refId": "B",
-       "legendFormat": "Listeners (LDS)",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
-      },
-      {
-       "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
-       },
-       "expr": "sum(increase(envoy_http_rds_update_rejected{namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
-       "refId": "C",
-       "legendFormat": "Routes (RDS)",
+       "legendFormat": "En attente",
        "instant": false,
        "range": true,
        "format": "time_series",
@@ -5611,10 +5346,10 @@
       }
      ],
      "gridPos": {
-      "w": 8,
+      "w": 12,
       "h": 8,
-      "x": 8,
-      "y": 167
+      "x": 12,
+      "y": 177
      },
      "fieldConfig": {
       "defaults": {
@@ -5641,22 +5376,7 @@
        {
         "matcher": {
          "id": "byName",
-         "options": "Clusters (CDS)"
-        },
-        "properties": [
-         {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "#338ced"
-          }
-         }
-        ]
-       },
-       {
-        "matcher": {
-         "id": "byName",
-         "options": "Listeners (LDS)"
+         "options": "En attente"
         },
         "properties": [
          {
@@ -5664,21 +5384,6 @@
           "value": {
            "mode": "fixed",
            "fixedColor": "#e76624"
-          }
-         }
-        ]
-       },
-       {
-        "matcher": {
-         "id": "byName",
-         "options": "Routes (RDS)"
-        },
-        "properties": [
-         {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "#00a888"
           }
          }
         ]
@@ -5691,6 +5396,7 @@
        "placement": "bottom",
        "showLegend": true,
        "calcs": [
+        "mean",
         "max"
        ],
        "sortBy": "Total",
@@ -5702,77 +5408,64 @@
       }
      },
      "interval": "30s"
-    },
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "type": "row",
+   "title": "10 · LOGS SYSTÈME : Envoy et ext_proc, sans les sondes de santé",
+   "collapsed": true,
+   "gridPos": {
+    "x": 0,
+    "y": 162,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
     {
-     "id": 52,
-     "type": "timeseries",
-     "title": "Watchdog : threads Envoy bloqués",
-     "description": "Doit rester à zéro. Sinon Envoy manque de CPU.",
+     "id": 36,
+     "type": "logs",
+     "title": "Logs système",
+     "description": "Réglé par défaut sur « warn et plus ».",
      "datasource": {
-      "type": "prometheus",
-      "uid": "${ds_prom}"
+      "type": "loki",
+      "uid": "${ds_loki}"
      },
      "targets": [
       {
        "datasource": {
-        "type": "prometheus",
-        "uid": "${ds_prom}"
+        "type": "loki",
+        "uid": "${ds_loki}"
        },
-       "expr": "sum by (pod) (increase(envoy_server_watchdog_miss{namespace=\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
+       "expr": "{k8s_namespace_name=\"$namespace\", k8s_pod_name=~\"$pod\"} != \"flags\" !~ `(?i)/(health|ready|live)` |~ `(?i)$recherche` | detected_level=~`$niveau`",
        "refId": "A",
-       "legendFormat": "{{pod}}",
-       "instant": false,
-       "range": true,
-       "format": "time_series",
-       "editorMode": "code"
+       "legendFormat": "",
+       "queryType": "range",
+       "editorMode": "code",
+       "maxLines": 200
       }
      ],
      "gridPos": {
-      "w": 8,
-      "h": 8,
-      "x": 16,
-      "y": 167
+      "w": 24,
+      "h": 12,
+      "x": 0,
+      "y": 163
      },
      "fieldConfig": {
-      "defaults": {
-       "unit": "short",
-       "min": 0,
-       "custom": {
-        "drawStyle": "line",
-        "lineWidth": 2,
-        "fillOpacity": 0,
-        "showPoints": "never",
-        "spanNulls": false,
-        "barAlignment": 0,
-        "stacking": {
-         "mode": "none",
-         "group": "A"
-        }
-       },
-       "noValue": "Aucune donnée",
-       "color": {
-        "mode": "palette-classic"
-       }
-      },
+      "defaults": {},
       "overrides": []
      },
      "options": {
-      "legend": {
-       "displayMode": "table",
-       "placement": "bottom",
-       "showLegend": true,
-       "calcs": [
-        "max"
-       ],
-       "sortBy": "Total",
-       "sortDesc": true
-      },
-      "tooltip": {
-       "mode": "multi",
-       "sort": "desc"
-      }
-     },
-     "interval": "30s"
+      "showTime": true,
+      "showLabels": false,
+      "showCommonLabels": false,
+      "wrapLogMessage": true,
+      "prettifyLogMessage": false,
+      "enableLogDetails": true,
+      "dedupStrategy": "none",
+      "sortOrder": "Descending"
+     }
     }
    ]
   }
